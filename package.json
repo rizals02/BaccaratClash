@@ -1,0 +1,14 @@
+{
+  "name": "baccarat-clash",
+  "version": "1.0.0",
+  "description": "Multiplayer player-against-player baccarat with practice SOL",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/index.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
+    "check": "node scripts/check-round.js",
+    "practice": "node scripts/build-practice.js"
+  }
+}

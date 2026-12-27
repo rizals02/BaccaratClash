@@ -1,0 +1,118 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash, randomBytes } from 'node:crypto';
+import { sha256 } from '../web/core/sha256.js';
+import { bankerDraws, drawHand, playHand, handTotal, seedHashOf } from '../web/core/baccarat.js';
+import { multiplier, poolsOf, settle } from '../web/core/money.js';
+import { checkRound, SOL, RuleError, Table } from '../web/core/table.js';
+
+test('sha256 matches node for every padding length', () => {
+  for (let n = 0; n < 200; n++) {
+    const s = 'é'.repeat(n % 7) + 'x'.repeat(n);
+    assert.equal(sha256(s), createHash('sha256').update(s).digest('hex'));
+  }
+});
+
+const cards = (...values) => { const l = values.map((v) => ({ rank: v === 0 ? 12 : v - 1, suit: 0 })); return () => l.shift(); };
+
+test('third-card rules', () => {
+  // The whole banker table, written out by hand: which player third cards make the banker draw.
+  const table = { 0: '0123456789', 1: '0123456789', 2: '0123456789', 3: '012345679', 4: '234567', 5: '4567', 6: '67', 7: '' };
+  for (const [total, list] of Object.entries(table)) for (let c = 0; c < 10; c++) assert.equal(bankerDraws(+total, c), list.includes(c), `${total} against ${c}`);
+  let h = playHand(cards(4, 3, 4, 2)); // natural 8 stops everything
+  assert.deepEqual([h.player.length, h.banker.length, h.natural, h.winner], [2, 2, true, 'player']);
+  h = playHand(cards(3, 2, 3, 3, 4)); // player stands on 6, banker has 5 and draws
+  assert.deepEqual([h.player.length, h.banker.length, h.winner], [2, 3, 'banker']);
+  h = playHand(cards(2, 3, 3, 4, 1)); // player 5 draws an ace, banker 7 stands
+  assert.deepEqual([h.playerTotal, h.bankerTotal, h.winner], [6, 7, 'banker']);
+  h = playHand(cards(3, 3, 4, 4)); assert.equal(h.winner, 'tie');
+});
+
+test('win rates match the known baccarat odds', () => {
+  const n = 60_000, count = { player: 0, banker: 0, tie: 0 };
+  for (let i = 0; i < n; i++) {
+    const h = drawHand({ round: i, seed: 'odds', entropy: 'e', betsHash: 'b' });
+    assert.equal(h.playerTotal, handTotal(h.player));
+    count[h.winner]++;
+  }
+  // Known values for eight decks: 45.86% banker, 44.62% player, 9.52% tie. 0.8 points is about 4 sigma.
+  assert.ok(Math.abs(count.banker / n - 0.4586) < 0.008, `banker ${count.banker / n}`);
+  assert.ok(Math.abs(count.player / n - 0.4462) < 0.008, `player ${count.player / n}`);
+  assert.ok(Math.abs(count.tie / n - 0.0952) < 0.005, `tie ${count.tie / n}`);
+});
+
+test('no chip appears or disappears', () => {
+  for (let i = 0; i < 5000; i++) {
+    const bets = Array.from({ length: 1 + Math.floor(Math.random() * 12) }, (_, id) => ({ id: `p${id}`, side: Math.random() < 0.5 ? 'player' : 'banker', amount: 1e8 + Math.floor(Math.random() * 9.9e9) }));
+    const pot = Math.floor(Math.random() * 1e12), pools = poolsOf(bets);
+    for (const w of ['player', 'banker', 'tie']) {
+      const r = settle(bets, w, pot);
+      const out = r.payouts.reduce((s, p) => s + p.amount, 0);
+      assert.equal(out + r.potAfter + r.table, pools.player + pools.banker + pot);
+      assert.ok(r.potAfter >= 0 && r.table >= 0);
+      for (const p of r.payouts) assert.ok(p.amount >= bets.find((b) => b.id === p.id).amount, 'a paid player never gets less than the stake');
+    }
+  }
+});
+
+test('payouts for a simple hand', () => {
+  const bets = [{ id: 'a', side: 'player', amount: 10_000 }, { id: 'b', side: 'banker', amount: 20_000 }];
+  const r = settle(bets, 'player', 0);
+  assert.deepEqual(r.payouts, [{ id: 'a', amount: 29_000 }]);
+  assert.deepEqual([r.potAfter, r.table], [600, 400]);
+  assert.equal(multiplier({ player: 10_000, banker: 20_000 }, 'player'), 2.9);
+  assert.equal(settle([bets[0]], 'banker', 500).kind, 'noclash');
+  const tie = settle(bets, 'tie', 3000);
+  assert.deepEqual([tie.payouts, tie.potAfter], [[{ id: 'a', amount: 10_500 }, { id: 'b', amount: 21_000 }], 1500]);
+});
+
+export function rig({ entropy = async () => ({ text: randomBytes(8).toString('hex'), label: 'test' }) } = {}) {
+  const clock = { t: 1000 }, book = new Map(['a', 'b', 'c'].map((id) => [id, { id, name: id, balance: 20 * SOL }])), rounds = [];
+  const accounts = { get: (id) => book.get(id) ?? null, move: (id, c) => { book.get(id).balance += c; } };
+  const table = new Table({ accounts, entropy, newSeed: () => randomBytes(32).toString('hex'), now: () => clock.t, onRound: (r) => { rounds.push(r); for (const p of r.payouts) accounts.move(p.id, p.amount); } });
+  const step = async (ms) => { clock.t += ms; table.tick(); await new Promise((r) => setImmediate(r)); };
+  return { clock, book, table, rounds, step };
+}
+
+test('a full round, start to finish', async () => {
+  const { book, table, rounds, step } = rig();
+  table.bet('a', 'player', 1 * SOL); table.bet('a', 'player', 0.5 * SOL); table.bet('b', 'banker', 2 * SOL);
+  assert.throws(() => table.bet('a', 'banker', SOL), RuleError);
+  assert.throws(() => table.bet('c', 'banker', 10.02 * SOL), RuleError);
+  assert.throws(() => table.bet('c', 'banker', SOL + 0.5), RuleError);
+  assert.throws(() => table.bet('nobody', 'banker', SOL), RuleError);
+  assert.throws(() => table.bet('c', '__proto__', SOL), RuleError);
+  assert.equal(book.get('a').balance, 18.5 * SOL);
+  await step(15_000); assert.equal(table.phase, 'lock');
+  assert.throws(() => table.bet('c', 'player', SOL), /closed/);
+  assert.equal(table.view().hand, null);
+  await step(2_500); assert.equal(table.phase, 'deal');
+  assert.ok(!JSON.stringify(table.view()).includes(table.seed), 'the seed stays secret until the end');
+  await step(10_000); assert.equal(table.phase, 'result');
+  const total = [...book.values()].reduce((s, p) => s + p.balance, 0) + table.pot + table.outcome.table;
+  assert.equal(total, 60 * SOL);
+  const r = rounds[0], seen = { seedHash: r.seedHash, betsHash: r.betsHash, bet: r.bets[0], pot: r.potBefore, target: r.target, source: r.source, hand: r.hand };
+  assert.ok(checkRound(r).ok && checkRound(r, seen).ok);
+  const other = r.winner === 'player' ? 'banker' : 'player';
+  const swapped = { ...r, seed: 'x', seedHash: seedHashOf('x') };
+  for (const change of [{ seed: 'x' }, { entropy: 'x' }, { bets: [] }, { winner: other }, { kind: 'tie', payouts: [] }, { kind: 'cancelled', hand: null, payouts: [], winner: null }, { pot: r.pot + 1 }, { pools: { player: 1, banker: 1 } },
+    { payouts: r.payouts.map((p) => ({ ...p, amount: p.amount + 1 })) }]) assert.equal(checkRound({ ...r, ...change }).ok, false, JSON.stringify(change).slice(0, 60));
+  const h2 = drawHand({ round: r.no, seed: r.seed, entropy: 'other', betsHash: r.betsHash }), s2 = settle(r.bets, h2.winner, r.potBefore);
+  const redrawn = { ...r, entropy: 'other', hand: h2, winner: h2.winner, kind: s2.kind, payouts: s2.payouts, pot: s2.potAfter };
+  const less = { ...seen, bet: { ...seen.bet, amount: seen.bet.amount - 1 } };
+  assert.ok(checkRound(r, { ...less, betOpen: true }).ok && !checkRound(r, less).ok);
+  assert.ok(checkRound(redrawn).ok && !checkRound(redrawn, seen).ok, 'another second number is caught by a page that watched');
+  assert.equal(checkRound({ ...r, hand: null, winner: null, kind: 'cancelled', payouts: r.bets, pot: r.potBefore }, seen).ok, false, 'a dealt hand cannot be cancelled later');
+  assert.equal(checkRound(swapped, seen).seenOk, false, 'a secret swapped later is caught by a page that watched');
+  await step(6_500); assert.deepEqual([table.phase, table.no], ['bet', 2]);
+});
+
+test('if no random number comes, everyone gets their bet back', async () => {
+  const { book, table, rounds, step } = rig({ entropy: async () => { throw new Error('down'); } });
+  table.bet('a', 'player', 1 * SOL); table.bet('b', 'banker', 1 * SOL);
+  await step(15_000); await step(2_500);
+  assert.equal(table.outcome.kind, 'cancelled');
+  assert.equal(book.get('a').balance + book.get('b').balance, 40 * SOL);
+  assert.equal(table.history.length, 0);
+  assert.ok(checkRound(rounds[0]).ok && !checkRound({ ...rounds[0], payouts: [] }).ok);
+});
