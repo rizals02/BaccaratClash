@@ -101,6 +101,17 @@ test('people on one address do not block each other', async () => {
   } finally { await app.stop(); }
 });
 
+test('on Fly.io the limits count each visitor, not Fly itself', async () => {
+  const { app, base } = await start({}, { addressHeader: 'fly-client-ip' });
+  try {
+    const sit = (ip) => fetch(`${base}/api/sit`, { method: 'POST', headers: { 'content-type': 'application/json', 'fly-client-ip': ip, 'x-forwarded-for': `${ip}, 66.241.125.1` }, body: '{}' }).then((r) => r.status);
+    const one = [];
+    for (let i = 0; i < 301; i++) one.push(await sit('203.0.113.1'));
+    assert.deepEqual([one[299], one[300]], [200, 429]);
+    assert.equal(await sit('203.0.113.2'), 200, 'someone else is not affected');
+  } finally { await app.stop(); }
+});
+
 test('names cannot pass for a bot, a wallet, nobody or someone else', async () => {
   const { app, player } = await start({}, { bots: 2 });
   try {

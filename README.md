@@ -57,7 +57,7 @@ Set these as environment variables.
 | `ENTROPY` | `local` | `local` or `solana`. See below. |
 | `RPC_URL` | Solana's public node | Used when `ENTROPY=solana`. Get your own for a busy table. |
 | `KEEP_HANDS` | `100000` | Older hands are deleted, so the file stops growing. |
-| `TRUST_PROXY` | off | `1` only behind your own proxy, such as Caddy or nginx. |
+| `TRUST_PROXY` | off | `1` only behind your own proxy, such as Caddy or nginx. `fly` on Fly.io. |
 
 ## How a draw can be checked
 
@@ -102,6 +102,13 @@ location / {
 `TRUST_PROXY=1` matters: without it, everyone seems to come from one address and shares its limits.
 Run one copy per database. A second copy refuses to start.
 `GET /api/health` answers 200 while the table is running.
+
+### Fly.io
+
+`fly.toml` has the settings. If your app has another name or address, change `app` and `PUBLIC_ORIGIN`.
+
+- **Run exactly one machine:** `fly scale count 1`. Each machine would be a separate table with its own players.
+- **Balances reset** when the machine stops or a new version is deployed, because there is no volume yet.
 
 ## Tests
 

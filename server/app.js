@@ -109,7 +109,7 @@ export function createApp(config, { times = TIMES, entropy, log = console, onFat
   const cookieName = secure ? '__Host-clash' : 'clash';
 
   const addressOf = (req) => {
-    const ip = (config.trustProxy && String(req.headers['x-forwarded-for'] ?? '').split(',').pop().trim()) || req.socket.remoteAddress || '';
+    const ip = (config.addressHeader && String(req.headers[config.addressHeader] ?? '').split(',').pop().trim()) || req.socket.remoteAddress || '';
     if (!ip.includes(':') || ip.startsWith('::ffff:')) return ip;
     // One IPv6 customer has a whole /64, so count that as one address.
     const [head, tail] = ip.split('::'), parts = head.split(':');

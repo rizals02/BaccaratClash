@@ -27,8 +27,11 @@ export function readConfig() {
     /** local: this server's own random numbers. solana: a block made after betting closed. */
     entropy: oneOf('ENTROPY', ['local', 'solana']),
     rpcUrl: env.RPC_URL || 'https://api.mainnet-beta.solana.com',
-    /** Only behind your own proxy: read visitor addresses from X-Forwarded-For. */
-    trustProxy: ['1', 'true'].includes(oneOf('TRUST_PROXY', ['0', '1', 'true', 'false'])),
+    /**
+     * The header that holds the visitor's address, or null when there is no proxy in front.
+     * On Fly.io the last X-Forwarded-For entry is Fly's own address, so it has its own setting.
+     */
+    addressHeader: { 1: 'x-forwarded-for', true: 'x-forwarded-for', fly: 'fly-client-ip' }[oneOf('TRUST_PROXY', ['0', '1', 'true', 'false', 'fly'])] ?? null,
     /** Older hands are deleted, so the file stops growing. 100,000 is about five weeks. */
     keepHands: int('KEEP_HANDS', 100_000, 200, 1e9),
   };
