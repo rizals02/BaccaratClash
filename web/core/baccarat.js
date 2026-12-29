@@ -36,6 +36,12 @@ export function playHand(next) {
   return { player, banker, playerTotal: p, bankerTotal: b, natural, winner: p === b ? 'tie' : p > b ? 'player' : 'banker' };
 }
 
+/** Whose first two cards have the same rank: 0 nobody, 1 Ram, 2 Bull, 3 both. */
+export const pairOf = ({ player, banker }) => (player[0].rank === player[1].rank ? 1 : 0) + (banker[0].rank === banker[1].rank ? 2 : 0);
+
+/** One hand on the scoreboard. */
+export const scoreOf = (no, hand) => ({ no, winner: hand.winner, p: hand.playerTotal, b: hand.bankerTotal, pair: pairOf(hand) });
+
 export const seedHashOf = (seed) => sha256(`clash-seed:${seed}`);
 
 /** One line per bet, in plain character order, so the list always hashes the same way. */

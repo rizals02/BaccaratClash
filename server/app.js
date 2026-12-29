@@ -1,19 +1,25 @@
 // The HTTP side: the page, a live stream of the table, and the few things a player can do.
 import http from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomBytes, randomInt } from 'node:crypto';
-import { REFILL_BELOW, RuleError, SOL, START, Table, TIMES } from '../web/core/table.js';
+import { gzipSync } from 'node:zlib';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { REFILL_BELOW, RuleError, START, Table, TIMES } from '../web/core/table.js';
 import { BOT_NAMES, Bots } from '../web/core/bots.js';
 import { cleanName, NAME_RULE } from '../web/core/names.js';
 import { Store } from './store.js';
 import { Challenges, walletKey } from './wallet.js';
 import { localEntropy, solanaEntropy } from './entropy.js';
+import { OneTable } from './onetable.js';
 
 const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.txt': 'text/plain; charset=utf-8' };
-export const SHOUTS = ['gm', 'lfg', 'Charge!', 'So close', 'Ouch', 'gg'];
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif',
+  '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.glb': 'model/gltf-binary',
+};
+export const SHOUTS = ['gm', 'lfg', 'Ding!', 'Chui!', 'So close', 'gg'];
 const GUESTS = ['Red Panda', 'Night Owl', 'Gecko', 'Hornbill', 'Mantis', 'Koi', 'Civet', 'Lynx', 'Heron', 'Otter'];
 
 class Refused extends Error { constructor(status, message) { super(message); this.status = status; } }
@@ -30,30 +36,30 @@ class Limit {
   }
 }
 
-export function createApp(config, { times = TIMES, entropy, log = console, onFatal = () => {} } = {}) {
-  const store = new Store(config.database, { keepHands: config.keepHands });
+export function createApp(config, { times = TIMES, entropy, log = console, onFatal = () => {}, patience = 30_000, lookup, lookEvery = 5000 } = {}) {
+  const store = new Store(config.database, { keepHands: config.keepHands, maxMb: config.maxMb });
+  store.tidy();
   const botIds = BOT_NAMES.slice(0, config.bots).map((name, i) => {
     const id = `bot${i}`;
     if (!store.get(id)) store.addAccount({ id, name, bot: true });
     return id;
   });
   const streams = new Set();
-  let dirty = null, closing = false;
+  let dirty = null, closing = false, stopping = null;
+  /** Whose own numbers changed since the last push. */
+  const touched = new Set();
   /** New at every start, so that pages can tell a restart from a late message. */
   const run = randomBytes(6).toString('hex');
 
   const table = new Table({
-    accounts: { get: (id) => store.get(id), move: (id, cents) => store.placeBet(id, -cents) },
+    accounts: { get: (id) => store.get(id), move: (id, cents) => { store.placeBet(id, -cents); touched.add(id); } },
     entropy: entropy ?? (config.entropy === 'solana' ? solanaEntropy(config.rpcUrl) : localEntropy),
     newSeed: () => randomBytes(32).toString('hex'), times, run,
     // Never goes backwards, whatever happens to the computer's clock.
     now: () => Math.round(performance.timeOrigin + performance.now()), ...store.resume(),
-    onRound: (record) => {
-      store.closeRound(record);
-      for (const id of botIds) if (store.get(id).balance < 6 * SOL) store.q.refill.run(START, id);
-    },
+    onRound: (record) => { store.closeRound(record); bots.saw(record.bets); },
     onDrawError: (e, no) => log.error(`Hand ${no} is cancelled, no random number: ${e.message}`),
-    onChange: (what) => { if (what === 'bet') soon(); else setImmediate(push); },
+    onChange: (what) => { if (what === 'bet') soon(); else setImmediate(push, true); },
   });
   const bots = new Bots(table, botIds);
 
@@ -66,15 +72,32 @@ export function createApp(config, { times = TIMES, entropy, log = console, onFat
   };
   let best = store.q.best.all();
   const send = (s, event, json) => s.res.write(`event: ${event}\ndata: ${json}\n\n`);
-  const tableJson = () => JSON.stringify({ ...table.view(), run, online: online(), best, times: table.times });
-  /** The whole state every time. Someone on a slow line skips what they missed and then gets the newest. */
-  const update = (s, json) => {
-    if (s.res.writableNeedDrain) { s.stale = true; return; }
-    s.stale = false;
-    send(s, 'table', json);
-    send(s, 'me', JSON.stringify(meOf(s.account)));
+  const state = () => ({ ...table.view(), run, online: online(), best, times: table.times });
+  const sendMe = (s) => send(s, 'me', JSON.stringify(meOf(s.account)));
+  /** Everything, for someone who just came in, or whose line was too slow for the last changes. */
+  const sendAll = (s) => { s.stale = 0; send(s, 'table', JSON.stringify(state())); sendMe(s); };
+  /**
+   * What changed since the last push. A full state is about 10 kB, and at a busy table there are
+   * several pushes a second to everyone. `more` holds the bets that are new or grew in this hand.
+   */
+  let sent = new Map(), sentBets = new Map(), sentNo = 0;
+  const changes = () => {
+    const now = state(), out = {};
+    for (const [key, value] of Object.entries(now)) {
+      if (key === 'bets') continue;
+      const text = JSON.stringify(value);
+      // `online` goes along every time: it can go up and down again between two pushes, and someone
+      // who came in just then would keep the wrong number.
+      if (key === 'online' || sent.get(key) !== text) { sent.set(key, text); out[key] = value; }
+    }
+    if (now.no !== sentNo) out.bets = now.bets;
+    else { const more = now.bets.filter((b) => sentBets.get(b.id) !== b.amount); if (more.length) out.more = more; }
+    sentNo = now.no;
+    sentBets = new Map(now.bets.map((b) => [b.id, b.amount]));
+    return out;
   };
-  const soon = () => { if (!closing) dirty ??= setTimeout(push, 120); };
+  // The more people, the longer the pause, so that the work does not grow with the square of them.
+  const soon = () => { if (!closing) dirty ??= setTimeout(push, Math.min(400, 120 + streams.size / 2)); };
   /** Ends a stream for good. It must leave the list at once: writing to an ended stream is an error. */
   const drop = (s) => {
     streams.delete(s);
@@ -82,26 +105,59 @@ export function createApp(config, { times = TIMES, entropy, log = console, onFat
     // A frozen tab never reads the goodbye, so don't wait for it forever.
     setTimeout(() => s.res.destroy(), 5000).unref();
   };
-  function push() {
+  /** everyone: a new step of the hand, so all players get their own numbers too. */
+  function push(everyone = false) {
     if (closing) return;
     clearTimeout(dirty); dirty = null;
-    if (table.phase === 'result') best = store.q.best.all();
-    const json = tableJson();
-    for (const s of streams) update(s, json);
+    if (everyone && table.phase === 'result') best = store.q.best.all();
+    const json = JSON.stringify(changes()), now = performance.now();
+    for (const s of streams) {
+      if (s.res.writableNeedDrain) {
+        // Skips what they missed. Whoever reads nothing for a minute is gone, or asleep, and
+        // connects again when they wake up.
+        s.stale ||= now;
+        if (now - s.stale > 60_000) drop(s);
+      } else if (s.stale) sendAll(s);
+      else { send(s, 'change', json); if (everyone || touched.has(s.account)) sendMe(s); }
+    }
+    touched.clear();
   }
 
-  let stopped = false;
+  let stopped = false, trouble = 0, again = 0;
   const timer = setInterval(() => {
-    // A failed save must stop the table. Going on would pay out hands that were never recorded.
-    try { bots.tick(); table.tick(); } catch (e) { clearInterval(timer); stopped = true; log.error('The table stopped:', e); onFatal(e); }
+    const now = performance.now();
+    if (now < again) return;
+    // The table never goes on after a failed save, or it would pay out hands that were never
+    // recorded. The hand stays as it is and the save is tried again. If that doesn't help, stop.
+    try { bots.tick(); table.tick(); trouble = 0; } catch (e) {
+      if (!trouble) log.error(`Hand ${table.no} could not be saved. Trying again.`, e);
+      trouble ||= now; again = now + patience / 30;
+      if (now - trouble < patience) return;
+      clearInterval(timer); stopped = true; log.error('The table stopped:', e); onFatal(e);
+    }
   }, 50);
   const beat = setInterval(push, 10_000);
+
+  const one = config.machine ? new OneTable(config.machine, lookup) : null;
+  let looking = null;
+  const look = () => (looking ??= one.look().then((moved) => {
+    looking = null;
+    if (closing) return;
+    if (moved) log.log(one.away ? `The table is on machine ${one.at}. This one sends everyone there.` : 'The table is on this machine.');
+    // Those who watch here connect again and get to the other machine. Someone who came back from
+    // there because it did not answer may stay for half a minute.
+    if (one.away) for (const s of streams) if (moved || performance.now() - s.since > 30_000) drop(s);
+  }));
+  const looker = one && setInterval(look, lookEvery);
+  const tidier = setInterval(() => { try { store.tidy(); } catch (e) { log.error('Could not tidy up:', e); } }, 3_600_000);
 
   // Many honest people can share one address (a phone network, an office), so what a seated player
   // does is counted per player. Only what a stranger can do is counted per address.
   const limits = {
     player: new Limit(240, 60_000), shout: new Limit(6, 15_000), rename: new Limit(10, 60_000),
     stranger: new Limit(600, 60_000), seat: new Limit(300, 3_600_000), sign: new Limit(60, 60_000), connect: new Limit(900, 60_000), read: new Limit(1200, 60_000),
+    // Every shout goes to everyone, so the whole room has a limit too.
+    room: new Limit(40, 5000),
   };
   const sweeper = setInterval(() => { for (const l of Object.values(limits)) l.sweep(); }, 60_000);
   const challenges = new Challenges(config.origin);
@@ -124,6 +180,7 @@ export function createApp(config, { times = TIMES, entropy, log = console, onFat
     // Browsers cannot send JSON to another site without asking first, so this blocks forged posts.
     if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) throw new Refused(415, 'Send JSON.');
     const { origin, host } = req.headers;
+    if (Number(req.headers['content-length']) > 2000) throw new Refused(413, 'Too much data.');
     if (origin && origin !== config.origin && (!URL.canParse(origin) || new URL(origin).host !== host)) throw new Refused(403, 'Not from this site.');
     const parts = [];
     let size = 0;
@@ -151,6 +208,7 @@ export function createApp(config, { times = TIMES, entropy, log = console, onFat
       if (table.bets.has(id) && table.phase !== 'result') throw new RuleError('Wait until this hand is over.');
       if (store.get(id).balance >= REFILL_BELOW) throw new RuleError('You can refill once you have less than 0.1 SOL.');
       store.q.refill.run(START, id);
+      touched.add(id); soon();
       return meOf(id);
     },
     '/api/name': (_req, _res, { name }, id) => {
@@ -158,11 +216,12 @@ export function createApp(config, { times = TIMES, entropy, log = console, onFat
       if (!clean) throw new RuleError(NAME_RULE);
       limits.rename.hit(id);
       if (!store.rename(id, clean)) throw new RuleError('Someone at this table already has that name.');
+      touched.add(id); soon();
       return meOf(id);
     },
     '/api/shout': (_req, _res, { shout }, id) => {
       if (!Number.isInteger(shout) || !SHOUTS[shout]) throw new Refused(400, 'Unknown shout.');
-      limits.shout.hit(id);
+      limits.shout.hit(id); limits.room.hit('');
       const text = JSON.stringify({ id, name: store.get(id).name, side: table.bets.get(id)?.side ?? null, text: SHOUTS[shout] });
       for (const s of streams) if (!s.res.writableNeedDrain) send(s, 'shout', text);
       return {};
@@ -198,8 +257,23 @@ export function createApp(config, { times = TIMES, entropy, log = console, onFat
   }
   const needsSeat = new Set(['/api/bet', '/api/refill', '/api/name', '/api/shout']);
 
+  /** The page's files stay in memory, so that a crowd on slow phones shares one copy. */
+  const files = new Map();
+  async function fileOf(file, type) {
+    const { mtimeMs, size } = await stat(file);
+    let f = files.get(file);
+    if (f?.mtimeMs !== mtimeMs || f.data.length !== size) {
+      const data = await readFile(file);
+      f = { mtimeMs, data, zip: /text|json|svg/.test(type) ? gzipSync(data) : null, tag: createHash('sha256').update(data).digest('base64url').slice(0, 20) };
+      files.set(file, f);
+    }
+    return f;
+  }
+
   async function handle(req, res) {
     const url = new URL(req.url, 'http://x');
+    const replay = url.pathname === '/api/health' ? null : one?.passOn(req.headers);
+    if (replay) { res.writeHead(307, { 'fly-replay': replay, 'cache-control': 'no-store' }); return res.end(); }
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'same-origin');
     res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
@@ -213,7 +287,11 @@ export function createApp(config, { times = TIMES, entropy, log = console, onFat
       return json(res, 200, run(req, res, input, id));
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') throw new Refused(405, 'Not allowed.');
-    if (url.pathname === '/api/health') return json(res, stopped ? 500 : 200, { ok: !stopped, round: table.no, online: online() });
+    if (url.pathname === '/api/health') {
+      // A hand that is long overdue means that the table hangs, whatever the reason.
+      const ok = !stopped && table.now() < table.endsAt + table.times.drawTimeout + 10_000;
+      return json(res, ok ? 200 : 500, { ok, round: table.no, online: online(), volume: config.volume, table: one?.at });
+    }
     if (url.pathname === '/api/live') {
       const from = addressOf(req);
       limits.connect.hit(from);
@@ -221,18 +299,20 @@ export function createApp(config, { times = TIMES, entropy, log = console, onFat
       if (req.method === 'HEAD') { res.writeHead(200, { 'content-type': 'text/event-stream' }); return res.end(); }
       if ([...streams].filter((s) => s.from === from).length >= 400) throw new Refused(429, 'Too many people are connected from your network. Try again later.');
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
-      const token = tokenOf(req), s = { res, from, token, account: store.accountOf(token), stale: false };
+      const token = tokenOf(req), s = { res, from, token, account: store.accountOf(token), stale: 0, since: performance.now() };
       // Browsers allow about six connections to one site. A sixth tab closes the oldest one, so that
       // the others can still bet.
       const mine = s.account ? [...streams].filter((x) => x.account === s.account) : [];
       if (mine.length >= 5) { send(mine[0], 'closed', '{}'); drop(mine[0]); }
       streams.add(s);
       res.on('error', () => drop(s));
-      res.on('drain', () => { if (s.stale && streams.has(s)) update(s, tableJson()); });
-      const gone = () => { streams.delete(s); soon(); };
+      res.on('drain', () => { if (s.stale && streams.has(s)) sendAll(s); });
+      // A stream still waiting its turn on a shared connection has no close of its own. The proxy uses
+      // connections again, so the listener must not stay behind on the socket.
+      const { socket } = req, gone = () => { socket.off('close', gone); streams.delete(s); soon(); };
       res.on('close', gone);
-      req.socket.once('close', gone); // a stream still waiting its turn on a shared connection has no close of its own
-      update(s, tableJson());
+      socket.on('close', gone);
+      sendAll(s);
       return soon();
     }
     const round = /^\/api\/round\/(\d{1,12})$/.exec(url.pathname);
@@ -245,8 +325,12 @@ export function createApp(config, { times = TIMES, entropy, log = console, onFat
     const name = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname);
     const file = path.join(WEB, path.normalize(name)), type = TYPES[path.extname(file)];
     if (!file.startsWith(WEB + path.sep) || !type) throw new Refused(404, 'Nothing here.');
-    const data = await readFile(file).catch(() => { throw new Refused(404, 'Nothing here.'); });
-    res.writeHead(200, { 'content-type': type, 'cache-control': type.startsWith('font') ? 'public, max-age=604800' : 'no-cache' });
+    const f = await fileOf(file, type).catch(() => { throw new Refused(404, 'Nothing here.'); });
+    const zip = f.zip && /\bgzip\b/.test(req.headers['accept-encoding'] ?? ''), data = zip ? f.zip : f.data;
+    // Browsers keep the files but ask every time whether they changed, so a new version shows at once.
+    const headers = { 'content-type': type, etag: `W/"${f.tag}"`, vary: 'Accept-Encoding', 'cache-control': type.startsWith('font') ? 'public, max-age=604800' : 'no-cache' };
+    if (req.headers['if-none-match']?.includes(f.tag)) { res.writeHead(304, headers); return res.end(); }
+    res.writeHead(200, { ...headers, 'content-length': data.length, ...(zip && { 'content-encoding': 'gzip' }) });
     res.end(req.method === 'HEAD' ? undefined : data);
   }
 
@@ -261,17 +345,24 @@ export function createApp(config, { times = TIMES, entropy, log = console, onFat
   });
   server.headersTimeout = 10_000;
   server.requestTimeout = 15_000;
+  // Longer than the proxy in front keeps an idle connection, or it would now and then send a
+  // request down one that was just closed.
+  server.keepAliveTimeout = 75_000;
   return {
     server, table, store, streams,
-    listen: () => new Promise((ok, no) => { server.once('error', no); server.listen(config.port, config.host, () => ok(server.address().port)); }),
-    async stop() {
-      closing = true;
-      clearInterval(timer); clearInterval(beat); clearInterval(sweeper); clearTimeout(dirty);
-      for (const s of streams) s.res.end();
-      server.closeAllConnections();
-      await new Promise((r) => server.close(r));
-      store.refundOpenBets();
-      store.close();
+    async listen() {
+      if (one) await look();
+      return new Promise((ok, no) => { server.once('error', no); server.listen(config.port, config.host, () => ok(server.address().port)); });
     },
+    /** Every open bet goes back. Ctrl+C and the host's stop signal can both come: it runs once. */
+    stop: () => (stopping ??= (async () => {
+      closing = true;
+      for (const t of [timer, beat, sweeper, tidier, looker, dirty]) clearInterval(t);
+      for (const s of streams) s.res.end();
+      const closed = new Promise((r) => server.close(r));
+      server.closeAllConnections();
+      await closed;
+      try { store.refundOpenBets(); } finally { store.close(); }
+    })()),
   };
 }

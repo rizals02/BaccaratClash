@@ -1,21 +1,39 @@
-# fly.toml app configuration file generated for baccaratclash on 2026-12-27T11:12:51Z
+# Settings for Fly.io. More about this file: https://fly.io/docs/reference/configuration
 #
-# See https://docs.fly.io/reference/configuration for information about how to use this file.
-#
+# It deploys as it is. Balances then start again whenever the machine stops or a new version comes.
+# To keep them, see [[mounts]] below.
 
 app = 'baccaratclash'
 primary_region = 'iad'
 
+# The server gives open bets back and closes the database when it is told to stop.
+kill_signal = 'SIGTERM'
+kill_timeout = 10
+
 [build]
+
+# One machine after the other. The other ways start a new one first, and a volume can't be shared.
+[deploy]
+  strategy = 'rolling'
 
 [env]
   PORT = '8080'
   PUBLIC_ORIGIN = 'https://baccaratclash.fly.dev'
   TRUST_PROXY = 'fly'
 
+# To keep balances for good, run these two commands once, then remove the "# " in front of the
+# three lines below and deploy. Without the volume, a deploy with these lines stops with an error.
+#   fly scale count 1 --app baccaratclash
+#   fly volumes create data --region iad --size 1 --app baccaratclash
+# [[mounts]]
+#   source = 'data'
+#   destination = '/data'
+
 [http_service]
   internal_port = 8080
   force_https = true
+  # Sleeps when nobody is there and wakes up in a few seconds for the next visitor. Someone who
+  # watches keeps it awake. To keep the table running day and night, use 'off' and 1.
   auto_stop_machines = 'stop'
   auto_start_machines = true
   min_machines_running = 0

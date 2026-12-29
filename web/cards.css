@@ -1,0 +1,15 @@
+/* The playing cards. A card is as wide as --cw, which any parent can set; cards.js does the rest. */
+:where(.pc) { position: relative; }
+.pc { width: var(--cw); height: calc(var(--cw) * 1.4); container: pc / inline-size; perspective: calc(var(--cw) * 5); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.pc.live { touch-action: none; cursor: grab; }
+.pc.live:active { cursor: grabbing; }
+.pc * { pointer-events: none; }
+.pc-in, .pc-back, .pc-face, .pc-shade { position: absolute; inset: 0; }
+.pc-back > svg, .pc-face > svg { display: block; width: 100%; height: 100%; }
+.pc canvas { position: absolute; max-width: none; }
+.pc-shade { border-radius: calc(var(--cw) * .07); box-shadow: 0 calc(var(--cw) * .012) calc(var(--cw) * .02) #0005, 0 calc(var(--cw) * .04) calc(var(--cw) * .1) #0004; }
+.pc-face, .pc.up .pc-back { visibility: hidden; }
+.pc.up .pc-face { visibility: visible; }
+/* Two drawings of each face: one with all the pips, and a bold one for cards too small for them. */
+.pc-face > svg + svg { display: none; }
+@container pc (width < 64px) { .pc-face > svg { display: none; } .pc-face > svg + svg { display: block; } }

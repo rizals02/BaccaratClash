@@ -1,6 +1,6 @@
 // One table and its rounds: bet, lock, deal, result, and again. It holds no timers and talks to
-// nobody. The server and the in-browser practice table both drive it by calling tick().
-import { betsHashOf, drawHand, seedHashOf } from './baccarat.js';
+// nobody. The server drives it by calling tick().
+import { betsHashOf, drawHand, scoreOf, seedHashOf } from './baccarat.js';
 import { poolsOf, settle } from './money.js';
 
 /** Practice SOL, counted in lamports like the real thing. It has no value and never touches the chain. */
@@ -10,15 +10,35 @@ export const MIN_BET = SOL / 10;
 export const MAX_BET = 10 * SOL;
 /** Below this you can take a new START balance, free. */
 export const REFILL_BELOW = MIN_BET;
-export const TIMES = { bet: 15_000, lock: 2_500, card: 850, third: 1_700, settleGap: 700, result: 6_500, drawTimeout: 20_000 };
+export const TIMES = { bet: 15_000, lock: 2_500, gap: 260, slide: 300, flip: 300, squeeze: 1_500, pause: 350, settleGap: 800, result: 6_500, drawTimeout: 20_000 };
 
-/** When each card turns over, in ms after the deal starts. Order: P, B, P, B, then thirds. */
+/**
+ * The whole deal, in ms after it starts, the way it goes at a real table. Four cards come out face
+ * down: Ram, Bull, Ram, Bull. Ram's two are opened, then Bull's, then each third card. The first
+ * card of a hand is simply turned. The second and the third are squeezed.
+ * cards: [{ side, i, in, peel, open }] in the order they leave the shoe. `in` is when a card starts
+ * to slide, `peel` is when its squeeze starts (null for a card that is simply turned), and `open`
+ * is the moment everyone may know it. end: when the hand is settled.
+ */
 export function dealTimes(hand, t = TIMES) {
-  const times = { player: [0, 2], banker: [1, 3] };
-  for (const side of ['player', 'banker']) times[side] = times[side].map((n) => 350 + n * t.card);
-  let at = 350 + 3 * t.card;
-  for (const side of ['player', 'banker']) if (hand[side][2]) times[side].push((at += t.third));
-  return { ...times, end: at + t.settleGap };
+  const cards = [], add = (side, i, at) => { const c = { side, i, in: at, peel: null, open: 0 }; cards.push(c); return c; };
+  const sides = ['player', 'banker'];
+  for (const i of [0, 1]) sides.forEach((side, s) => add(side, i, 100 + (i * 2 + s) * t.gap));
+  let at = 100 + 3 * t.gap + t.slide + t.pause;
+  for (const side of sides) {
+    const [first, second] = cards.filter((c) => c.side === side);
+    first.open = at += t.flip;
+    second.peel = at += t.pause / 2;
+    second.open = at += t.squeeze;
+    at += t.pause;
+  }
+  for (const side of sides) if (hand[side][2]) {
+    const c = add(side, 2, at);
+    c.peel = at += t.slide + t.pause / 2;
+    c.open = at += t.squeeze;
+    at += t.pause;
+  }
+  return { cards, end: at - t.pause + t.settleGap };
 }
 
 export class RuleError extends Error {}
@@ -129,7 +149,7 @@ export class Table {
     this.onRound(record);
     this.pot = outcome.potAfter;
     if (this.hand) {
-      this.history = [...this.history, { no: this.no, winner: this.hand.winner, p: this.hand.playerTotal, b: this.hand.bankerTotal }];
+      this.history = [...this.history, scoreOf(this.no, this.hand)];
       // Six at a time, a whole column, so the scorecard does not shift with every hand.
       if (this.history.length > 126) this.history = this.history.slice(6);
     }

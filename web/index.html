@@ -3,107 +3,102 @@
 <head>
 <meta charset="utf-8">
 <title>Baccarat Clash</title>
-<meta name="claude:search" content="Baccarat Clash is a multiplayer card game where people bet practice SOL on Ram or Bull and the losing side pays the winning side. A live board of blue and red boxes shows which side holds more, then the cards are dealt by standard baccarat rules, with a blue 3D ram and a red 3D bull as mascots. It has chat, a leaderboard and a scorecard. Also known as PvP baccarat or punto banco. Practice SOL has no money value.">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Ram against Bull, people against people. The losing side pays the winners. Practice SOL only, no real money.">
-<meta name="theme-color" content="#12142e">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A baccarat table where people play against people. Ram against Bull, and the losing side pays the winners. Practice SOL only, no real money.">
+<meta name="theme-color" content="#1c130f">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="cards.css">
 <script src="theme.js"></script>
 </head>
-<body data-mode="live">
+<body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="spades" viewBox="0 0 32 32"><path d="M16 2C12 9 3 13 3 20a6 6 0 0 0 11 3c0 3-1 5-3 7h10c-2-2-3-4-3-7a6 6 0 0 0 11-3c0-7-9-11-13-18z"/></symbol>
-  <symbol id="hearts" viewBox="0 0 32 32"><path d="M16 29C10 22 3 17 3 10a6.5 6.5 0 0 1 13-2 6.5 6.5 0 0 1 13 2c0 7-7 12-13 19z"/></symbol>
-  <symbol id="clubs" viewBox="0 0 32 32"><path d="M16 2a6.500 6.500 0 0 0-5.600 9.900A6.500 6.500 0 1 0 14 23c0 3-1 5-3 7h10c-2-2-3-4-3-7a6.500 6.500 0 1 0 3.600-11.100A6.500 6.500 0 0 0 16 2z"/></symbol>
-  <symbol id="diamonds" viewBox="0 0 32 32"><path d="M16 2c3 6 7 10 11 14-4 4-8 8-11 14-3-6-7-10-11-14 4-4 8-8 11-14z"/></symbol>
   <symbol id="horns" viewBox="0 0 64 40"><path d="M30 34C32 12 8 0 5 17c-2 12 14 14 14 5M34 34C32 12 56 0 59 17c2 12-14 14-14 5" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/></symbol>
 </svg>
-<h1 class="sr">Baccarat Clash</h1>
+<main class="room" id="arena" data-phase="bet">
+  <h1 class="sr">Baccarat Clash</h1>
 
-<div class="app">
-  <nav class="rail" aria-label="Menu">
-    <span class="logo"><img src="art/plain-ram.webp" alt="" width="140" height="120"><img src="art/plain-bull.webp" alt="" width="140" height="97"></span>
-    <button type="button" id="feedBtn" class="phone" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg><span>Chat</span></button>
-    <button type="button" data-open="scoreBox"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="3"/><circle cx="17" cy="7" r="3"/><circle cx="7" cy="17" r="3"/><path d="M14.500 14.500l5 5M19.500 14.500l-5 5"/></svg><span>Score</span></button>
-    <button type="button" data-open="howBox"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.600 2.600 0 1 1 3.600 2.400c-.8.400-1.100.9-1.100 1.700M12 17v.1"/></svg><span>How to play</span></button>
-    <button type="button" data-open="fairBox"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.500 7.800-8 9-4.500-1.200-8-4-8-9V6z"/><path d="M8.500 12l2.500 2.500 4.500-5"/></svg><span>Check a hand</span></button>
-    <i class="gap"></i>
-    <button type="button" id="theme"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z"/></svg><span>Light or dark</span></button>
-    <button type="button" id="sound" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="on" d="M15.500 9q2 3 0 6M18.500 6.500q4 5.500 0 11"/><path class="off" d="M16 9.500l5 5M21 9.500l-5 5"/></svg><span id="soundText">Sound on</span></button>
+  <nav class="corner" aria-label="Menu">
+    <button type="button" class="round" id="menuBtn" popovertarget="menu" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <button type="button" class="round" id="chatBtn" popovertarget="chat" aria-label="Chat"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg><i id="unread" hidden></i></button>
   </nav>
+  <div id="menu" class="paper menu" popover>
+    <button type="button" data-open="howBox"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.600 2.600 0 1 1 3.600 2.400c-.8.400-1.100.9-1.100 1.700M12 17v.1"/></svg>How to play</button>
+    <button type="button" data-open="scoreBox"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4zM4 12h16M10 5v14"/></svg>Scorecard</button>
+    <button type="button" data-open="betsBox"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.500"/><path d="M3 20c0-4 2.500-6 6-6s6 2 6 6M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500c2 .8 3 2.700 3 5.500"/></svg>Who is in this hand</button>
+    <button type="button" data-open="topBox"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 5H4.500c0 3 1.200 5 3.700 5M16 5h3.500c0 3-1.200 5-3.700 5M12 13v4M8.500 20h7"/></svg>Best players</button>
+    <button type="button" data-open="fairBox"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.500 7.800-8 9-4.500-1.200-8-4-8-9V6z"/><path d="M8.500 12l2.500 2.500 4.500-5"/></svg>Check a hand</button>
+    <button type="button" id="theme"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z"/></svg>Light or dark</button>
+    <button type="button" id="sound" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="on" d="M15.500 9q2 3 0 6M18.500 6.500q4 5.500 0 11"/><path class="off" d="M16 9.500l5 5M21 9.500l-5 5"/></svg><span id="soundText">Sound on</span></button>
+  </div>
 
-  <main class="stage" id="arena" data-phase="bet">
-    <canvas id="board" aria-hidden="true"></canvas>
-    <div class="top">
-      <button type="button" class="pill last" data-open="scoreBox" aria-label="Open the scorecard"><b id="handNo">Hand</b><span id="beads"></span></button>
-      <p class="pill online"><i></i><span id="online">Opening</span></p>
-      <p class="pill pot" title="Half of this is shared when a hand ends in a tie"><img src="art/coin.webp" alt="" width="200" height="215"><span>Tie pot <b id="pot">0</b></span></p>
-      <button class="pill seat" id="seat" type="button"><span id="myAv" class="av"></span><span><b id="myBalance">0</b> <small>practice SOL</small></span></button>
+  <button type="button" class="wall" data-open="scoreBox" aria-label="Open the scorecard">
+    <span class="head"><b>Baccarat Clash</b><span id="handNo">Opening</span><span id="online"></span></span>
+    <span class="screen" id="wall"></span>
+  </button>
+  <p class="plaque">Practice SOL, no real money</p>
+
+  <div class="felt" aria-hidden="true"></div>
+  <img class="dealer ram" id="ram" src="art/ram-idle.webp" alt="">
+  <img class="dealer bull" id="bull" src="art/bull-idle.webp" alt="">
+  <p class="speech" id="speech" aria-hidden="true">Opening the table</p>
+  <p class="sr" id="call" role="status" aria-live="polite">Opening the table</p>
+
+  <button class="purse" id="seat" type="button"><span id="myAv" class="av"></span><span><b id="myBalance">0</b><small>practice SOL</small></span></button>
+
+  <div class="table" id="table">
+    <svg class="print" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><g class="wide"><path class="player" d="M12.66 46.19L12.11 47.92L11.77 50.07L11.54 52.04L11.38 53.78L11.29 55.38L11.25 56.87L11.26 58.27L11.33 59.60L11.45 60.86L11.62 62.07L11.84 63.22L12.11 64.32L12.43 65.38L12.80 66.39L13.22 67.37L13.69 68.30L14.21 69.19L14.79 70.04L15.42 70.86L16.10 71.63L16.83 72.37L17.63 73.07L18.48 73.73L19.39 74.36L20.36 74.94L21.40 75.49L22.50 76.00L23.67 76.47L24.92 76.91L26.24 77.30L27.66 77.66L29.18 77.97L30.80 78.25L32.56 78.49L34.48 78.69L36.47 78.84L38.21 78.94L39.64 79.00L40.97 78.97L41.92 78.42L42.28 76.92L42.37 74.94L42.43 72.93L42.50 70.94L42.56 69.00L42.61 67.08L42.67 65.19L42.73 63.33L42.79 61.50L42.84 59.70L42.90 57.93L42.95 56.18L43.01 54.47L43.06 52.77L43.11 51.10L43.16 49.46L43.20 47.85L43.13 46.43L42.64 45.64L41.74 45.46L40.72 45.45L39.69 45.45L38.66 45.45L37.63 45.45L36.60 45.45L35.58 45.45L34.55 45.45L33.52 45.45L32.49 45.45L31.47 45.45L30.44 45.45L29.41 45.45L28.38 45.45L27.36 45.45L26.33 45.45L25.30 45.45L24.27 45.45L23.24 45.45L22.22 45.45L21.19 45.45L20.16 45.45L19.13 45.45L18.11 45.45L17.08 45.45L16.05 45.45L15.02 45.45L14.00 45.47L13.05 45.74Z"/><path class="banker" d="M87.34 46.19L87.89 47.92L88.23 50.07L88.46 52.04L88.62 53.78L88.71 55.38L88.75 56.87L88.74 58.27L88.67 59.60L88.55 60.86L88.38 62.07L88.16 63.22L87.89 64.32L87.57 65.38L87.20 66.39L86.78 67.37L86.31 68.30L85.79 69.19L85.21 70.04L84.58 70.86L83.90 71.63L83.17 72.37L82.37 73.07L81.52 73.73L80.61 74.36L79.64 74.94L78.60 75.49L77.50 76.00L76.33 76.47L75.08 76.91L73.76 77.30L72.34 77.66L70.82 77.97L69.20 78.25L67.44 78.49L65.52 78.69L63.53 78.84L61.79 78.94L60.36 79.00L59.03 78.97L58.08 78.42L57.72 76.92L57.63 74.94L57.57 72.93L57.50 70.94L57.44 69.00L57.39 67.08L57.33 65.19L57.27 63.33L57.21 61.50L57.16 59.70L57.10 57.93L57.05 56.18L56.99 54.47L56.94 52.77L56.89 51.10L56.84 49.46L56.80 47.85L56.87 46.43L57.36 45.64L58.26 45.46L59.28 45.45L60.31 45.45L61.34 45.45L62.37 45.45L63.40 45.45L64.42 45.45L65.45 45.45L66.48 45.45L67.51 45.45L68.53 45.45L69.56 45.45L70.59 45.45L71.62 45.45L72.64 45.45L73.67 45.45L74.70 45.45L75.73 45.45L76.76 45.45L77.78 45.45L78.81 45.45L79.84 45.45L80.87 45.45L81.89 45.45L82.92 45.45L83.95 45.45L84.98 45.45L86.00 45.47L86.95 45.74Z"/></g><g class="tall"><path class="player" d="M6.03 46.14L5.25 47.15L4.99 48.45L4.73 49.79L4.47 51.22L4.18 52.79L3.89 54.42L3.60 56.16L3.28 58.27L3.01 60.30L2.82 62.07L2.70 63.66L2.64 65.11L2.64 66.45L2.69 67.70L2.79 68.86L2.94 69.96L3.15 70.99L3.40 71.97L3.70 72.90L4.05 73.77L4.45 74.61L4.90 75.39L5.40 76.14L5.96 76.85L6.57 77.52L7.23 78.16L7.95 78.75L8.73 79.32L9.58 79.84L10.48 80.34L11.46 80.80L12.51 81.23L13.64 81.62L14.85 81.98L16.16 82.31L17.57 82.61L19.11 82.88L20.78 83.11L22.63 83.32L24.68 83.49L27.01 83.63L29.74 83.74L33.10 83.82L36.88 83.76L38.92 82.94L39.21 81.40L39.28 79.77L39.34 78.16L39.40 76.58L39.47 75.01L39.53 73.45L39.59 71.92L39.65 70.40L39.71 68.91L39.77 67.43L39.83 65.96L39.88 64.51L39.94 63.08L40.00 61.67L40.05 60.27L40.11 58.88L40.16 57.51L40.22 56.16L40.27 54.82L40.32 53.50L40.37 52.19L40.43 50.89L40.48 49.61L40.53 48.34L40.56 47.09L40.00 46.13L38.00 45.85L35.42 45.84L32.82 45.84L30.21 45.84L27.61 45.84L25.00 45.84L22.40 45.84L19.80 45.84L17.19 45.84L14.59 45.84L11.99 45.84L9.38 45.84L6.93 45.92Z"/><path class="banker" d="M93.97 46.14L94.75 47.15L95.01 48.45L95.27 49.79L95.53 51.22L95.82 52.79L96.11 54.42L96.40 56.16L96.72 58.27L96.99 60.30L97.18 62.07L97.30 63.66L97.36 65.11L97.36 66.45L97.31 67.70L97.21 68.86L97.06 69.96L96.85 70.99L96.60 71.97L96.30 72.90L95.95 73.77L95.55 74.61L95.10 75.39L94.60 76.14L94.04 76.85L93.43 77.52L92.77 78.16L92.05 78.75L91.27 79.32L90.42 79.84L89.52 80.34L88.54 80.80L87.49 81.23L86.36 81.62L85.15 81.98L83.84 82.31L82.43 82.61L80.89 82.88L79.22 83.11L77.37 83.32L75.32 83.49L72.99 83.63L70.26 83.74L66.90 83.82L63.12 83.76L61.08 82.94L60.79 81.40L60.72 79.77L60.66 78.16L60.60 76.58L60.53 75.01L60.47 73.45L60.41 71.92L60.35 70.40L60.29 68.91L60.23 67.43L60.17 65.96L60.12 64.51L60.06 63.08L60.00 61.67L59.95 60.27L59.89 58.88L59.84 57.51L59.78 56.16L59.73 54.82L59.68 53.50L59.63 52.19L59.57 50.89L59.52 49.61L59.47 48.34L59.44 47.09L60.00 46.13L62.00 45.85L64.58 45.84L67.18 45.84L69.79 45.84L72.39 45.84L75.00 45.84L77.60 45.84L80.20 45.84L82.81 45.84L85.41 45.84L88.01 45.84L90.62 45.84L93.07 45.92Z"/></g></svg>
+    <button class="zone player" id="betP" type="button">
+      <span class="name">Ram</span><span class="sum" id="poolP">0 SOL</span><span class="pays" id="paysP"></span><span class="tag" id="tagP" hidden>Pays more</span>
+    </button>
+    <button class="zone banker" id="betB" type="button">
+      <span class="name">Bull</span><span class="sum" id="poolB">0 SOL</span><span class="pays" id="paysB"></span><span class="tag" id="tagB" hidden>Pays more</span>
+    </button>
+    <i class="mark slot player i0"></i><i class="mark slot player i1"></i><i class="mark slot banker i0"></i><i class="mark slot banker i1"></i>
+    <section class="hand player" id="handP" aria-label="Ram’s cards"><span class="total" id="totalP" hidden></span></section>
+    <section class="hand banker" id="handB" aria-label="Bull’s cards"><span class="total" id="totalB" hidden></span></section>
+    <div class="clock" id="clock" aria-hidden="true"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/><circle id="sweep" cx="32" cy="32" r="28" pathLength="1"/></svg><b id="seconds"></b></div>
+    <p class="pot"><span>Tie pot</span> <b id="pot">0</b></p>
+    <ol class="seats" id="seats" aria-hidden="true"></ol>
+    <canvas id="chips" aria-hidden="true"></canvas>
+    <p class="line" id="line"><span id="mine" role="status" aria-live="polite">Finding you a seat.</span> <span id="est"></span> <button id="reload" type="button" hidden>Reload</button></p>
+    <div class="rail">
+      <fieldset class="tray" id="tray"><legend class="sr">SOL to add with each tap</legend></fieldset>
     </div>
+  </div>
+</main>
 
-    <section class="hand player" aria-label="Ram side">
-      <div class="who"><img id="ramP" src="art/ram-idle.webp" alt="" width="440" height="314"><div><h2>Ram</h2><p><b id="poolP">0 SOL</b> <span id="countP"></span></p></div></div>
-      <div class="cards" id="cardsP"></div>
-    </section>
-    <section class="hand banker" aria-label="Bull side">
-      <div class="cards" id="cardsB"></div>
-      <div class="who"><img id="ramB" src="art/bull-idle.webp" alt="" width="440" height="314"><div><h2>Bull</h2><p><b id="poolB">0 SOL</b> <span id="countB"></span></p></div></div>
-    </section>
-
-    <div class="result" id="result" hidden><img id="winRam" alt="" width="440" height="314"><p id="winText"></p><p id="winMine"></p></div>
-    <p class="call" id="big" aria-hidden="true">Opening the table</p>
-    <p class="sr" id="call" role="status" aria-live="polite">Opening the table</p>
-  </main>
-
-  <aside class="side">
-    <section class="bet" aria-label="Your bet">
-      <div class="q"><h2>Who wins?</h2><p>Practice SOL, no real money</p></div>
-      <div class="split" aria-hidden="true"><i id="barP"></i><i id="barB"></i></div>
-      <fieldset class="chips" id="chips"><legend class="sr">SOL to add with each press</legend></fieldset>
-      <div class="buttons">
-        <button class="go player" id="betP" type="button"><b>Ram</b><span></span><strong></strong><img src="art/ram-idle.webp" alt="" width="440" height="314"></button>
-        <button class="go banker" id="betB" type="button"><b>Bull</b><span></span><strong></strong><img src="art/bull-idle.webp" alt="" width="440" height="314"></button>
-      </div>
-      <p class="mine" id="line"><span id="mine" role="status" aria-live="polite">Pick an amount, then pick a side.</span> <span id="est"></span> <button id="reload" type="button" hidden>Reload</button></p>
-    </section>
-    <section class="feed" id="feed" aria-label="Chat, bets and leaderboard">
-      <div class="tabs" role="tablist">
-        <button type="button" role="tab" id="tabChat" aria-controls="paneChat" aria-selected="true">Chat</button>
-        <button type="button" role="tab" id="tabBets" aria-controls="paneBets" aria-selected="false" tabindex="-1">Bets</button>
-        <button type="button" role="tab" id="tabTop" aria-controls="paneTop" aria-selected="false" tabindex="-1">Top</button>
-      </div>
-      <div class="pane" id="paneChat" role="tabpanel" aria-labelledby="tabChat">
-        <ol class="log" id="log" tabindex="0" aria-label="What is happening at the table"></ol>
-        <div class="shouts" id="shouts" role="group" aria-label="Say something"></div>
-      </div>
-      <div class="pane" id="paneBets" role="tabpanel" aria-labelledby="tabBets" hidden><ol class="people" id="people"></ol></div>
-      <div class="pane" id="paneTop" role="tabpanel" aria-labelledby="tabTop" hidden><ol class="people" id="best"></ol></div>
-    </section>
-  </aside>
+<div id="chat" class="paper chat" popover>
+  <h2>At the table</h2>
+  <ol class="log" id="log" tabindex="0" aria-label="What is happening at the table"></ol>
+  <div class="shouts" id="shouts" role="group" aria-label="Say something"></div>
 </div>
 
 <dialog id="scoreBox" class="wide" aria-labelledby="scoreT">
-  <h2 id="scoreT">Scorecard</h2>
+  <h2 id="scoreT" tabindex="-1" autofocus>Scorecard</h2>
   <p id="tally"></p>
   <div class="sheet" id="sheet" tabindex="0" role="img" aria-label="Results of the last hands"></div>
-  <p class="key"><i class="p"></i>Ram <i class="b"></i>Bull <i class="t"></i>Tie, marked on the hand before it. A new column starts when the winner changes. Past hands don’t tell you the next one.</p>
+  <h3>How to read it</h3>
+  <p>The first grid is every hand in order, with the winning total. In the big road a new column starts when the winner changes, and a green slash is a tie. A small dot means that a side was dealt a pair.</p>
+  <p>Players love these roads, but past hands don’t tell you the next one. Every hand here starts with eight fresh decks.</p>
 </dialog>
 
+<dialog id="betsBox" aria-labelledby="betsT"><h2 id="betsT" tabindex="-1" autofocus>In this hand</h2><ol class="people" id="people"></ol></dialog>
+<dialog id="topBox" aria-labelledby="topT"><h2 id="topT" tabindex="-1" autofocus>Best players</h2><ol class="people" id="best"></ol></dialog>
+
 <dialog id="howBox" class="wide" aria-labelledby="howT">
-  <h2 id="howT">How to play</h2>
+  <h2 id="howT" tabindex="-1" autofocus>How to play</h2>
   <ol class="steps">
-    <li><img src="art/ram-idle.webp" alt="" width="440" height="314"><h3>Pick a side</h3><p>You have 15 seconds. Add as often as you like, up to 10 SOL, but only on one side. Bets can’t be taken back.</p></li>
-    <li><img src="art/bull-mad.webp" alt="" width="440" height="314"><h3>Watch the cards</h3><p>Two each, sometimes a third by fixed rules. Only the last digit of the total counts, so 7 and 8 make 5. Closest to 9 wins. Tens and pictures count as 0.</p></li>
-    <li><img src="art/ram-win.webp" alt="" width="440" height="314"><h3>Losers pay winners</h3><p>Winners get their bet back and share the other side’s SOL, minus 5%. If nobody is on the other side, everyone gets their bet back.</p></li>
+    <li><img src="art/chip-0.5.webp" alt=""><h3>Bet on Ram or Bull</h3><p>Pick a chip, then tap Ram’s or Bull’s side of the table. You have 15 seconds. Tap again to add more, up to 10 SOL. A bet can’t be taken back.</p></li>
+    <li><img src="art/ram-tense.webp" alt=""><h3>Closest to 9 wins</h3><p>Two cards each, sometimes a third by fixed rules. Only the last digit of the total counts, so 7 and 8 make 5. Tens and pictures count as 0. That’s why they’re asleep.</p></li>
+    <li><img src="art/bull-win.webp" alt=""><h3>Losers pay winners</h3><p>Winners get their bet back and share the other side’s chips, minus 5%. If nobody is on the other side, everyone gets their bet back.</p></li>
   </ol>
-  <h3>The board</h3>
-  <p>Each column is a moment of betting. Blue boxes are Ram’s share of the SOL, red boxes are Bull’s.</p>
+  <h3>The squeeze</h3>
+  <p>The last cards are opened slowly, from the edge. Drag a card to peel it yourself, tap it to open it at once, or hold P on a keyboard. Only you see it early, and it changes nothing. Players shout “Ding!” for more pips and “Chui!” to blow them away.</p>
   <h3>Which side pays more?</h3>
   <p>Bull wins a little more often: about 46 of 100 hands, against 45 for Ram and 9 or 10 ties. But the smaller side always pays more.</p>
   <label for="mix">SOL on Ram, out of 100</label>
   <input id="mix" type="range" min="10" max="90" step="5" value="35">
-  <div class="split" aria-hidden="true"><i id="mixP"></i><i id="mixB"></i></div>
   <p class="answer" id="mixOut" role="status"></p>
   <h3>The tie pot</h3>
   <p>3% of every losing side goes in. When a hand ends in a tie, all bets go back and half of the pot is shared by everyone in the hand. That happens about once in 10 or 11 hands.</p>
@@ -113,7 +108,7 @@
 </dialog>
 
 <dialog id="fairBox" class="wide" aria-labelledby="fairT">
-  <h2 id="fairT">Check a hand</h2>
+  <h2 id="fairT" tabindex="-1" autofocus>Check a hand</h2>
   <p>Before betting opens, the table locks in a secret number and shows its fingerprint. After betting closes, a second number is made. The cards come from both, so nobody could know them while bets were open. When the hand is over, the secret is shown and your own browser can deal the hand again.</p>
   <p id="fairNote"></p>
   <form id="checkForm"><label for="checkNo">Hand number</label><div class="row"><input id="checkNo" inputmode="numeric" autocomplete="off" placeholder="Last hand"><button type="submit">Check it</button></div></form>
@@ -121,7 +116,7 @@
 </dialog>
 
 <dialog id="seatBox" aria-labelledby="seatT">
-  <h2 id="seatT">Your seat</h2>
+  <h2 id="seatT" tabindex="-1" autofocus>Your seat</h2>
   <form id="nameForm"><label for="nameIn">Name at the table</label><div class="row"><input id="nameIn" maxlength="16" autocomplete="nickname"><button type="submit">Save name</button></div></form>
   <p id="seatInfo"></p>
   <button id="refill" class="main" type="button">Refill to 20 practice SOL</button>
