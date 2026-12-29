@@ -1,6 +1,6 @@
 # Baccarat Clash
 
-Multiplayer baccarat, people against people. Everyone bets **practice SOL** on Player or Banker, and the
+Multiplayer baccarat, people against people. Everyone bets **practice SOL** on Player or Boss, and the
 losing side pays the winning side. There is no house to play against.
 
 **No real money.** Practice SOL is only a number in this game. It is free, has no value, and can't be deposited, bought or withdrawn. This code has no
@@ -132,5 +132,7 @@ web/art/    the 3D rams and the coin, made for this game
 server/     HTTP, live updates, SQLite, wallet sign-in, random numbers
 test/       tests
 ```
+
+In the code and in saved hands the Boss side is still called `banker`, so older hands can still be checked.
 
 Fonts: Anybody and Figtree, under the SIL Open Font License (`web/fonts/OFL.txt`).

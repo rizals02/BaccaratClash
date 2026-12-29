@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <title>Baccarat Clash</title>
-<meta name="claude:search" content="Baccarat Clash is a multiplayer card game where people bet practice SOL on Player or Banker and the losing side pays the winning side. A live board of blue and red boxes shows which side holds more, then the cards are dealt by standard baccarat rules, with a blue and a red 3D ram as mascots. It has chat, a leaderboard and a scorecard. Also known as PvP baccarat or punto banco. Practice SOL has no money value.">
+<meta name="claude:search" content="Baccarat Clash is a multiplayer card game where people bet practice SOL on Player or Boss and the losing side pays the winning side. A live board of blue and red boxes shows which side holds more, then the cards are dealt by standard baccarat rules, with a blue and a red 3D ram as mascots. It has chat, a leaderboard and a scorecard. Also known as PvP baccarat or punto banco. Practice SOL has no money value.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Player against Banker, people against people. The losing side pays the winners. Practice SOL only, no real money.">
+<meta name="description" content="Player against Boss, people against people. The losing side pays the winners. Practice SOL only, no real money.">
 <meta name="theme-color" content="#12142e">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="styles.css">
@@ -46,9 +46,9 @@
       <div class="who"><img id="ramP" src="art/blue-idle.webp" alt="" width="440" height="314"><div><h2>Player</h2><p><b id="poolP">0 SOL</b> <span id="countP"></span></p></div></div>
       <div class="cards" id="cardsP"></div>
     </section>
-    <section class="hand banker" aria-label="Banker side">
+    <section class="hand banker" aria-label="Boss side">
       <div class="cards" id="cardsB"></div>
-      <div class="who"><img id="ramB" src="art/red-idle.webp" alt="" width="440" height="314"><div><h2>Banker</h2><p><b id="poolB">0 SOL</b> <span id="countB"></span></p></div></div>
+      <div class="who"><img id="ramB" src="art/red-idle.webp" alt="" width="440" height="314"><div><h2>Boss</h2><p><b id="poolB">0 SOL</b> <span id="countB"></span></p></div></div>
     </section>
 
     <div class="result" id="result" hidden><img id="winRam" alt="" width="440" height="314"><p id="winText"></p><p id="winMine"></p></div>
@@ -63,7 +63,7 @@
       <fieldset class="chips" id="chips"><legend class="sr">SOL to add with each press</legend></fieldset>
       <div class="buttons">
         <button class="go player" id="betP" type="button"><b>Player</b><span></span><strong></strong><img src="art/blue-idle.webp" alt="" width="440" height="314"></button>
-        <button class="go banker" id="betB" type="button"><b>Banker</b><span></span><strong></strong><img src="art/red-idle.webp" alt="" width="440" height="314"></button>
+        <button class="go banker" id="betB" type="button"><b>Boss</b><span></span><strong></strong><img src="art/red-idle.webp" alt="" width="440" height="314"></button>
       </div>
       <p class="mine" id="line"><span id="mine" role="status" aria-live="polite">Pick an amount, then pick a side.</span> <span id="est"></span> <button id="reload" type="button" hidden>Reload</button></p>
     </section>
@@ -87,7 +87,7 @@
   <h2 id="scoreT">Scorecard</h2>
   <p id="tally"></p>
   <div class="sheet" id="sheet" tabindex="0" role="img" aria-label="Results of the last hands"></div>
-  <p class="key"><i class="p"></i>Player <i class="b"></i>Banker <i class="t"></i>Tie, marked on the hand before it. A new column starts when the winner changes. Past hands don’t tell you the next one.</p>
+  <p class="key"><i class="p"></i>Player <i class="b"></i>Boss <i class="t"></i>Tie, marked on the hand before it. A new column starts when the winner changes. Past hands don’t tell you the next one.</p>
 </dialog>
 
 <dialog id="howBox" class="wide" aria-labelledby="howT">
@@ -98,9 +98,9 @@
     <li><img src="art/blue-win.webp" alt="" width="440" height="314"><h3>Losers pay winners</h3><p>Winners get their bet back and share the other side’s SOL, minus 5%. If nobody is on the other side, everyone gets their bet back.</p></li>
   </ol>
   <h3>The board</h3>
-  <p>Each column is a moment of betting. Blue boxes are Player’s share of the SOL, red boxes are Banker’s.</p>
+  <p>Each column is a moment of betting. Blue boxes are Player’s share of the SOL, red boxes are Boss’s.</p>
   <h3>Which side pays more?</h3>
-  <p>Banker wins a little more often: about 46 of 100 hands, against 45 for Player and 9 or 10 ties. But the smaller side always pays more.</p>
+  <p>Boss wins a little more often: about 46 of 100 hands, against 45 for Player and 9 or 10 ties. But the smaller side always pays more.</p>
   <label for="mix">SOL on Player, out of 100</label>
   <input id="mix" type="range" min="10" max="90" step="5" value="35">
   <div class="split" aria-hidden="true"><i id="mixP"></i><i id="mixB"></i></div>

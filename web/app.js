@@ -14,7 +14,7 @@ const source = practice ? practiceTable() : liveTable();
 /** Lamports as SOL, four decimals at most and never rounded up. */
 const sol = (n) => (Math.floor(n / (SOL / 10_000)) / 10_000).toLocaleString('en-US', { maximumFractionDigits: 4 });
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
-const SIDES = { player: 'P', banker: 'B' }, NAMES = { player: 'Player', banker: 'Banker' };
+const SIDES = { player: 'P', banker: 'B' }, NAMES = { player: 'Player', banker: 'Boss' };
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* fine */ } } };
 
 let t = null, me = null, skew = Infinity, lost = false, halted = '', flash = null, shown = '', roads = '';
@@ -222,7 +222,7 @@ function road() {
   $('beads').replaceChildren(...t.history.slice(innerWidth < 640 ? -9 : -12).map((h) => el('i', h.winner)));
   const n = { player: 0, banker: 0, tie: 0 };
   for (const h of t.history) n[h.winner]++;
-  $('tally').textContent = t.history.length ? `Last ${t.history.length}: Player ${n.player}, Banker ${n.banker}, Tie ${n.tie}` : 'The first hand is on its way';
+  $('tally').textContent = t.history.length ? `Last ${t.history.length}: Player ${n.player}, Boss ${n.banker}, Tie ${n.tie}` : 'The first hand is on its way';
   $('sheet').setAttribute('aria-label', $('tally').textContent);
 }
 
@@ -314,7 +314,7 @@ $('sound').onclick = () => sound($('sound').getAttribute('aria-pressed') !== 'tr
 function mix() {
   const p = Number($('mix').value), pools = { player: p * SOL, banker: (100 - p) * SOL };
   $('mixP').style.flexGrow = p; $('mixB').style.flexGrow = 100 - p;
-  $('mixOut').textContent = `1 SOL on Player brings back ${multiplier(pools, 'player').toFixed(2)}. 1 SOL on Banker brings back ${multiplier(pools, 'banker').toFixed(2)}.`;
+  $('mixOut').textContent = `1 SOL on Player brings back ${multiplier(pools, 'player').toFixed(2)}. 1 SOL on Boss brings back ${multiplier(pools, 'banker').toFixed(2)}.`;
 }
 $('mix').oninput = mix; mix();
 
