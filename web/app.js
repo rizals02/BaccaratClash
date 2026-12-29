@@ -94,15 +94,15 @@ function measure() {
   const at = (x, y) => ({ x: x * W / 100, y: y * H / 100 }), area = (x, y, w, h) => ({ ...at(x, y), w: w * W / 100, h: h * H / 100 });
   // Your chips fly from the one you picked in the tray, and come back to it.
   const mine = $('tray').querySelector('label:has(:checked)').getBoundingClientRect(), purse = { x: mine.left - box.left + mine.width / 2, y: mine.top - box.top + mine.height / 2 };
-  // Phones differ a lot in height, so there the stacks begin under the line that says what a win pays.
-  const said = $('paysP').getBoundingClientRect(), foot = said.top - box.top + parseFloat(getComputedStyle($('paysP')).lineHeight), small = Math.min(W * 0.085, H * 0.05), first = Math.max(H * 0.605, foot + small * 0.75), room = Math.max(H * 0.735 - first, small * 0.6);
+  // Screens differ a lot in height, so the stacks begin under the line that says what a win pays.
+  const said = $('paysP').getBoundingClientRect(), foot = said.top - box.top + parseFloat(getComputedStyle($('paysP')).lineHeight), small = tall ? Math.min(W * 0.085, H * 0.05) : Math.min(W * 0.04, H * 0.086), first = Math.max(H * (tall ? 0.605 : 0.583), foot + small * (tall ? 0.75 : 0.1)), room = Math.max(H * (tall ? 0.735 : 0.728) - first, small * 0.6);
   mouth = tall ? [47.9 * W / 100, 22 * H / 100] : [48.9 * W / 100, 31 * H / 100];
   chips.layout(tall ? {
     size: small, zones: { player: { ...area(3.4, 0, 36.4, 0), y: first, h: room }, banker: { ...area(60.2, 0, 36.4, 0), y: first, h: room } }, mine: { player: at(22, 78), banker: at(78, 78) },
-    purse, pot: at(50, 60.5), heap: at(50, 53), rack: at(62, 17.5), from: [at(-4, 40), at(-4, 60), at(-4, 78), at(104, 40), at(104, 60), at(104, 78)], seat: () => null, max: 4,
+    purse, pot: at(50, 60.5), heap: at(50, 53), rack: at(50, 106), from: [at(-4, 40), at(-4, 60), at(-4, 78), at(104, 40), at(104, 60), at(104, 78)], seat: () => null, max: 4,
   } : {
-    size: Math.min(W * 0.04, H * 0.086), zones: { player: area(13.4, 58.3, 29, 14.5), banker: area(57.6, 58.3, 29, 14.5) }, mine: { player: at(24, 75), banker: at(76, 75) },
-    purse, pot: at(50, 59.5), heap: at(50, 50), rack: at(58, 21), from: [at(12, 92), at(20, 97), at(80, 97), at(88, 92)],
+    size: small, zones: { player: { ...area(13.4, 0, 29, 0), y: first, h: room }, banker: { ...area(57.6, 0, 29, 0), y: first, h: room } }, mine: { player: at(26.5, 74.8), banker: at(73.5, 74.8) },
+    purse, pot: at(50, 59.5), heap: at(50, 50), rack: at(50, 106), from: [at(12, 92), at(20, 97), at(80, 97), at(88, 92)],
     seat: (id) => { const s = seats.find((v) => v.id === id); return s ? at(s.x, s.y) : null; }, max: 6,
   });
 }
@@ -160,6 +160,8 @@ function deal(now) {
       d.c.squeeze(clamp((ms - d.peel) / t.times.squeeze));
     }
   }
+  // Peeked already? Then the total on the table is behind what you know, until everyone sees the card.
+  for (const [side, n] of Object.entries(SIDES)) $(`total${n}`).classList.toggle('behind', deck.some((d) => d.side === side && d.near && d.c.shown));
   if (yours !== live) { yours = live; dock(); }
 }
 /** The total of the cards that everyone may know by now. */
@@ -226,7 +228,7 @@ function dock() {
     for (const p of document.querySelectorAll(`.print .${side}`)) p.classList.toggle('mine', Boolean(mine));
     // What a win pays on top of the bet, right now. It moves with every bet at the table.
     const stake = mine || stakeNow(), pools = mine ? t.pools : { ...t.pools, [side]: t.pools[side] + stake }, win = against ? winOf(pools, side, stake) : 0;
-    put($(`pays${s}`), t.phase === 'result' ? '' : mine ? (against ? `${upright.matches ? 'Yours' : `Your ${sol(mine)}`} wins ${short(win)}` : upright.matches ? `Nobody on ${NAMES[OTHER[side]]}` : `Your ${sol(mine)} waits for the other side`) : other ? '' : against ? `${size} wins ${short(win)}` : open ? `Nobody on ${NAMES[OTHER[side]]}${upright.matches ? '' : ' yet'}` : '');
+    put($(`pays${s}`), t.phase === 'result' ? '' : mine ? (against ? `${upright.matches ? 'Yours' : `Your ${sol(mine)}`} wins ${short(win)}` : upright.matches ? `Needs a ${NAMES[OTHER[side]]} bet` : `Your ${sol(mine)} needs a bet on ${NAMES[OTHER[side]]}`) : other ? '' : against ? `${size} wins ${short(win)}` : open ? `Needs a ${upright.matches ? `${NAMES[OTHER[side]]} bet` : `bet on ${NAMES[OTHER[side]]}`}` : '');
     $(`tag${s}`).hidden = t.phase !== 'bet' || !against || !t.pools[side] || against < t.pools[side] * 1.25;
     b.setAttribute('aria-label', `${mine ? 'Add' : 'Bet'} ${size} SOL ${mine ? 'to' : 'on'} ${NAMES[side]}. ${sol(t.pools[side])} SOL there now. ${against ? `${stake === mine ? 'Your bet' : 'It'} would win ${sol(win)} right now` : 'Nobody on the other side yet'}`);
   }
