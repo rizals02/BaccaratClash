@@ -3,10 +3,51 @@
 Multiplayer baccarat, people against people. Everyone bets **practice SOL** on Ram or Bull, and the
 losing side pays the winning side. There is no house to play against.
 
-**No real money.** Practice SOL is only a number in this game. It is free, has no value, and can't be deposited, bought or withdrawn. This code has no
-deposits, withdrawals, token or smart contract, and it never asks a wallet for a payment.
+**Practice SOL only, no real money.** Practice SOL is just a number in this game. It is free, has no value,
+and can't be deposited, bought or withdrawn. This code has no deposits, withdrawals, token or smart
+contract, and it never asks a wallet for a payment.
 
-## Run it
+Bots keep the table going while few people are there. They are always marked as bots, bet at random and
+know nothing. Each real person who bet in the last three hands takes the place of one bot, so with ten
+people there are none left.
+
+## Put it on Fly.io
+
+1. Push to GitHub.
+2. In the Fly.io dashboard, open the app and deploy. If it deploys by itself after a push, just wait.
+3. Open https://baccaratclash.fly.dev/api/health. It should say `"ok":true`. Then open the game.
+4. On the app's **Machines** page, destroy the spare machine if there are two. One is best. With two, the
+   game still has one table, and the spare stops itself after a minute and a half.
+
+**Balances start again** when the machine restarts. That happens at every deploy, and when it goes to sleep a
+few minutes after the last visitor leaves.
+
+### Keep balances for good
+
+This needs a volume, a small disk that Fly.io charges a little for every month. Set it up once, in this order:
+
+1. Choose the place, because a volume can't move. `iad` is in the US. `sin` (Singapore) is closer to
+   Southeast Asia. For `sin`, ask for help first: the machine has to move too.
+2. Install the [fly command](https://fly.io/docs/flyctl/install/), run `fly auth login`, and then:
+
+   ```bash
+   fly scale count 1 --app baccaratclash
+   fly volumes create data --region iad --size 1 --app baccaratclash
+   ```
+
+3. In `fly.toml`, remove the `# ` in front of `[[mounts]]` and of the two lines below it. Push and deploy.
+4. `/api/health` now says `"volume":true`.
+
+If you do step 3 before step 2, the deploy stops with an error and the old version stays online.
+
+### Good to know
+
+- A deploy takes the table away for a few seconds. Open pages come back by themselves and load the new version. Bets of that hand go back.
+- No bots: `fly secrets set BOTS=0 --app baccaratclash`.
+- A table that never sleeps: set `auto_stop_machines = 'off'` and `min_machines_running = 1` in `fly.toml`. It costs more.
+- Another app name or your own domain: change `app` and `PUBLIC_ORIGIN` in `fly.toml`.
+
+## Run it on your own computer
 
 You need [Node.js](https://nodejs.org) 22.13 or newer. There is nothing else to install.
 
@@ -15,10 +56,6 @@ npm start
 ```
 
 Open http://localhost:8788. Open it in a second browser to play against yourself.
-
-Bots keep the table going while few people are there. They are always marked "bot", bet at random and
-know nothing. Each real person who bet in the last three hands takes the place of one bot, so with
-ten people there are none left. `BOTS=0` turns them off for good.
 
 Friends on the same Wi-Fi can join too. Use your computer's address on that network:
 
@@ -38,8 +75,8 @@ $env:HOST="0.0.0.0"; $env:PUBLIC_ORIGIN="http://192.168.1.20:8788"; npm start
 | --- | --- | --- |
 | Bet | 15 s | 0.1, 0.2, 0.5, 1 or 5 SOL a press, up to 10 SOL a hand, on one side only. Bets can't be taken back. |
 | Lock | 2.5 s | Bets close. Only now is the second random number made. |
-| Deal | 6.6 to 11.3 s | Four cards face down: Ram, Bull, Ram, Bull. Ram's two are opened, then Bull's, then third cards by the standard baccarat rules. Eight decks, freshly shuffled for every hand. |
-| Result | 6.5 s | Winners are paid. |
+| Deal | 6.3 to 11 s | Four cards face down: Ram, Bull, Ram, Bull. Ram's two are opened, then Bull's, then third cards by the standard baccarat rules. Eight decks, freshly shuffled for every hand. |
+| Result | 5.2 s | Winners are paid. |
 
 - **Win:** you get your bet back plus your share of the losing side, less 5%. Of that 5%, 3 go to the tie pot and 2 leave the game.
 - **Tie:** every bet goes back, and half the tie pot is shared by everyone in the hand, by bet size.
@@ -74,7 +111,7 @@ With `ENTROPY=solana` it is the hash of a Solana block whose slot is announced b
 exists. If the node is more than about 5 seconds behind, or this computer's clock is wrong, hands are cancelled and the log says so. Keep the clock on automatic. This only reads the chain and costs nothing. Players still trust the server to take every bet as it was
 made and not to cancel hands it doesn't like, because nothing is written on chain.
 
-## Putting it online
+## Your own server
 
 ```bash
 docker build -t clash . && docker run -d --name clash --restart unless-stopped -p 127.0.0.1:8788:8788 -v clash-data:/data \
@@ -110,37 +147,6 @@ also says `"volume":true` or `false`. False means that balances last only until 
 
 When the server is stopped, open bets go back first. When it is killed, they go back at the next start.
 
-### Fly.io
-
-`fly.toml` has the settings. If your app has another name or address, change `app` and `PUBLIC_ORIGIN`.
-
-**It deploys as it is**, from GitHub or with `fly deploy`. Then open `https://your-app.fly.dev/api/health`.
-It should say `"ok":true`.
-
-**Two machines are still one table.** Fly.io likes to run two. The one with the lowest id has the table and
-the other sends its visitors there. One machine is enough, though: `fly scale count 1`, or destroy the
-spare one on the Machines page of the dashboard.
-
-**Balances last only as long as the machine runs.** It stops a few minutes after the last visitor leaves,
-and at every deploy. To keep balances for good, add a volume, which is a small disk. Do this once with the
-[fly command](https://fly.io/docs/flyctl/install/):
-
-```bash
-fly scale count 1 --app baccaratclash
-fly volumes create data --region iad --size 1 --app baccaratclash
-```
-
-Then remove the `# ` in front of `[[mounts]]` and the two lines below it in `fly.toml`, and deploy. Now
-`/api/health` says `"volume":true`. Do it in this order: without a volume that deploy stops with an error,
-and the old version stays online.
-
-A deploy takes the table away for a few seconds. The page comes back by itself, and bets of that hand go back.
-
-- **Sleeping:** the next visitor wakes the machine in a few seconds. For a table that never sleeps, set `auto_stop_machines = 'off'` and `min_machines_running = 1`.
-- **Region:** a volume stays in its region. `iad` is in the US. For players in Southeast Asia `sin` (Singapore) is much closer, but choose before you create the volume.
-- **Settings:** for example `fly secrets set BOTS=0`, or add it to `[env]`.
-- **Full volume:** `fly volumes extend <volume id> --size 2`.
-
 ## Tests
 
 `npm test` checks the card rules, the order of the deal, the known win rates over 60,000 hands, that no
@@ -150,7 +156,8 @@ that is killed or stopped in the middle of a hand, and the Solana draw against a
 It was also played by 200 scripted people at once, with the server killed twice in the middle of a hand.
 Every balance added up.
 
-**Not tested:** `ENTROPY=solana` against the real network, and sign-in with a real wallet app.
+**Not tested:** `ENTROPY=solana` against the real network, sign-in with a real wallet app, and two machines on the
+real Fly.io (only with a pretend one).
 
 ## Before you ever think about real money
 
@@ -162,7 +169,7 @@ or build it, and crypto doesn't obviously change that. Talk to a lawyer first.
 ```
 web/core/   the game: cards, payouts, rounds, bots (the browser uses the same code to check a hand)
 web/        the page: plain HTML, CSS and JavaScript, no build step
-web/art/    the 3D ram, the 3D bull and the coin, made for this game
+web/art/    the 3D table, dealers and chips, made for this game
 server/     HTTP, live updates, SQLite, wallet sign-in, random numbers
 test/       tests
 ```

@@ -123,7 +123,8 @@ function drawBeads(sheet, box, history) {
     if (h.winner === 'banker') sheet.put(2, 'banker', 0, shape(HORN, x, y, r) + shape(HORN, x, y, r, -1), true);
     if (h.winner === 'player') for (const s of [1, -1]) { sheet.put(3, 'bg', r * 0.44, shape(CURL, x, y, r, s)); sheet.put(4, 'player', r * 0.24, shape(CURL, x, y, r, s)); }
     pairs(sheet, h.pair ?? 0, x, y, r, r * 0.3);
-    sheet.print(x, y, r * 1.45, h.winner === 'banker' ? h.b : h.p, 'bg');
+    // Under 9 px nobody can read the number. The scorecard has it.
+    if (r * 1.45 >= 8) sheet.print(x, y, r * 1.45, h.winner === 'banker' ? h.b : h.p, 'bg');
   });
 }
 
@@ -228,6 +229,6 @@ export function drawCard(el, history) {
   const pair = [['player', 1], ['banker', 2]].map(([k, bit]) => key(`${NAMES[k]} pair`, history.filter((h) => h.pair & bit).length, (s) => s.put(1, k, 0, circle(10, 10, 3.5))));
   el.innerHTML = `<p class="road-count" style="display:flex;flex-wrap:wrap;gap:4px 18px;margin:0 0 ${gap}px;font-variant-numeric:tabular-nums">${[...wins, ...pair].join('')}</p>`
     + `<div style="display:flex;flex-wrap:wrap;gap:${gap}px">${out.join('')}</div>`
-    + `<p class="road-note" style="margin:${gap}px 0 0;font-size:14px;opacity:.8">In the last three roads, red means the shoe repeats a pattern and blue means it breaks one. They don’t stand for Bull and Ram.</p>`;
+    + `<p class="road-note" style="margin:${gap}px 0 0;font-size:14px;opacity:.8">In the last three roads, red means the board repeats a pattern and blue means it breaks one. They don’t stand for Bull and Ram.</p>`;
   el.querySelectorAll('.road-strip').forEach((s, i) => { s.scrollLeft = Math.max(0, ends[i]); });
 }

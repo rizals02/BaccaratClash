@@ -10,8 +10,8 @@ const LOOK = { 50: ['#FFC23D', '#1D1A2B'], 10: ['#1D1A2B', '#FFC23D'], 5: ['#8B3
 const UNITS = [50, 10, 5, 2, 1], CHANGE = { 50: [10, 10, 10, 10, 10], 10: [5, 5], 5: [2, 2, 1], 2: [1, 1] };
 /** How thick a chip is, compared to its width. */
 const THICK = 0.15;
-/** Highest stack of a bet, the same with its winnings on top, a column of the heap, and a column of the shared pile, which grows PILE chips at a time. */
-const HIGH = 10, TALL = 12, HEAP = 6, PILE = 4, CROWD = 8;
+/** So many chips are stacked before they are changed for bigger ones: my own, other people's. Then: a stack with its winnings, a column of the heap, the shared pile. */
+const MINE = 4, HIGH = 6, TALL = 8, HEAP = 5, CROWD = 8;
 const AIR = 6, GAP = 60, HOP = 430;
 /** The result, in ms after it starts. */
 const SWEEP = 700, PAY = 1300, PAID = 2300, LEAVE = 2600, CLEAN = 3300, REFUND = 1000;
@@ -28,7 +28,7 @@ const brief = (n) => sol(n, n >= SOL / 100 ? 2 : 4);
 const sheet = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) });
 
 /** An amount in real chips, the biggest first. Something always shows, even for less than the smallest chip. */
-function chipsOf(amount, most = HIGH) {
+function chipsOf(amount, most = 10) {
   let left = Math.floor(amount / (SOL / 10));
   const out = [];
   for (const u of UNITS) for (; left >= u && out.length < most; left -= u) out.push(u);
@@ -72,13 +72,18 @@ function shrink(pic, w, h) {
 
 export class Chips {
   constructor(canvas) {
-    Object.assign(this, { canvas, ctx: canvas.getContext('2d'), t: null, o: null, key: '', people: new Map(), busy: 0, dirty: true, air: [], last: 0, heard: 0, lands: [], art: {}, chip: {}, tags: new Map(), things: [], shades: [], plan: null, onLand: () => {} });
+    Object.assign(this, { canvas, ctx: canvas.getContext('2d'), t: null, o: null, key: '', people: new Map(), busy: 0, dirty: true, air: [], last: 0, heard: 0, lands: [], art: {}, chip: {}, tags: new Map(), things: [], shades: [], plan: null, head: {}, onLand: () => {} });
     this.calm = matchMedia('(prefers-reduced-motion: reduce)');
     for (const u of UNITS) {
       this.art[u] = trim(plainChip(LOOK[u]));
       const pic = new Image();
       pic.onload = () => { try { this.art[u] = trim(pic); this.fit(); } catch { /* the plain one stays */ } };
       pic.src = new URL(`art/chip-${u / 10}.webp`, import.meta.url);
+    }
+    for (const [side, name] of [['player', 'ram'], ['banker', 'bull']]) {
+      const pic = new Image();
+      pic.onload = () => { this.head[side] = pic; this.tags.clear(); this.dirty = true; };
+      pic.src = new URL(`art/head-${name}.webp`, import.meta.url);
     }
     // Text drawn before the font is there would keep the wrong one.
     document.fonts?.load('700 12px Figtree').then(() => { this.tags.clear(); this.dirty = true; }, () => {});
@@ -112,36 +117,38 @@ export class Chips {
   }
 
   /**
-   * Finds room in a zone for `max` stacks, the shared pile and a label for each. The rows are
-   * shifted by half a place, around my own stack, so that nobody stands right behind anybody.
+   * The places in a zone, in the order they are taken. One straight row if `max` stacks fit side by
+   * side. If not, two rows, shifted by half a place, with room for a label between them. The last
+   * place is the outermost one at the back: the shared pile stands there once there are too many.
    */
   places(side, other) {
     const { o, s, deep, step } = this, z = o.zones[side], m = o.mine[side], away = Math.sign(z.x + z.w / 2 - o.zones[other].x - o.zones[other].w / 2) || 1;
-    const max = o.max ?? 6, names = z.w >= 230, lh = names ? 17 : 15, hang = names ? 2 : -s * 0.1, half = names ? 31 : 21;
-    const under = deep + hang + lh, need = deep * 2 + step * 2 + hang + lh + 2, front = z.y + z.h - under - 1;
-    let best = { cells: [] };
-    for (let rows = 1; rows <= 3 && best.cells.length <= max; rows++) {
-      const pitch = rows > 1 ? Math.min((front - z.y - deep - step) / (rows - 1), need + s * 0.3) : 0, clear = rows === 1 || pitch >= need;
-      if (rows > 1 && pitch < lh + 4) break;
-      const least = names ? (clear ? 74 : s + 36) : clear ? Math.max(43, s * 1.3) : s + 24;
-      for (let w = Math.max(least, s * 2.9); w >= least; w--) {
-        const cells = [];
-        for (let r = 0; r < rows; r++) for (let c = -8; c <= 8; c++) {
-          const x = m.x + (c + (r % 2 ? 0 : 0.5)) * w, y = front - r * pitch;
-          if (x < z.x + half || x > z.x + z.w - half || (Math.abs(x - m.x) < w * 0.4 && y + under > m.y - deep - step * 3)) continue;
-          cells.push({ x, y, r, far: away * (x - z.x - z.w / 2), room: r && !clear ? Math.min(w - 4, w - s + 26) : w - 4 });
-        }
-        if (cells.length > best.cells.length) best = { cells, w };
-        if (cells.length > max) break;
+    const max = o.max ?? 6, names = z.w / max >= 60, px = names ? clamp(Math.round(s / 6), 12, 14) : 11, lh = px + 5, hang = names ? 2 : -s * 0.08, half = names ? 31 : 21;
+    const under = deep + hang + lh, back = z.y + deep + step, least = names ? Math.max(62, s * 1.12) : Math.max(44, s * 1.2), one = Math.min(max, Math.floor(z.w / least));
+    // x counts from the outside in.
+    const spot = (x, y) => ({ x: away > 0 ? z.x + z.w - x : z.x + x, y, edge: x });
+    let cells = [];
+    if (one < max) {
+      // The front row may come down as far as the top of my own stack.
+      const pitch = Math.min(Math.max(z.y + z.h, m.y - deep - step * 2) - under - 1 - back, under + deep + step * 7), room = z.w - half * 2;
+      // Where a higher stack would reach the label behind it, they must stand further apart.
+      const wide = (pitch - deep - under) / step >= 4.5 ? least : (half + s / 2 - 5) * 2;
+      if (pitch >= under + deep + step) for (let a = max; a > 1; a--) for (const b of [a, a - 1]) {
+        const w = room / (a === b ? a - 0.5 : a - 1);
+        if (a + b > max + 1 || w < wide || a + b <= Math.max(one, cells.length)) continue;
+        // Front row first, and the inner places before the outer ones.
+        const row = (n, from, y) => Array.from({ length: n }, (_, i) => spot(half + from + i * w, y)).reverse();
+        cells = [...row(b, w / 2, back + pitch), ...row(a, 0, back)];
       }
     }
-    const { cells, w } = best, last = Math.max(...cells.map((c) => c.r)), back = cells.filter((c) => c.r === last).sort((a, b) => b.far - a.far);
-    const slots = cells.filter((c) => cells.length === 1 || c !== back[0]).sort((a, b) => a.far + a.r * w * 0.6 - b.far - b.r * w * 0.6).slice(0, max);
-    // The pile is as wide as the space it has: up to its neighbour on one side and the edge on the other.
-    const at = back[0] ?? { x: z.x + z.w / 2, y: front }, inside = back[1] ? Math.abs(at.x - back[1].x) - s / 2 - 3 : z.w, outside = away > 0 ? z.x + z.w - at.x : at.x - z.x;
-    const cols = clamp(Math.floor((Math.min(inside, z.w / 2) + outside) / (s * 1.02)), 1, 3);
-    const pile = { room: at.room, x: at.x + away * ((names ? 0 : 4) + Math.max(0, cols * s * 0.51 - inside) - Math.max(0, cols * s * 0.51 - outside)), y: at.y, cols };
-    return { slots, pile, away, names, lh, hang, front };
+    if (!cells.length) {
+      const w = z.w / Math.max(1, one), end = back + under, row = Array.from({ length: Math.max(1, one) }, (_, i) => spot((one - i - 0.5) * w,
+        // A little lower if that leaves room for three chips of mine.
+        back + clamp(Math.min(z.y + z.h, m.y - deep - step * 3) - end, 0, s * 0.3)));
+      // Every second place first: while there are few people, there is room for their names.
+      cells = [...row.filter((_, i) => i % 2 === 0 && i < one - 1), ...row.filter((_, i) => i % 2 && i < one - 1), row.at(-1)];
+    }
+    return { cells, pile: cells.at(-1), away, names, px, lh, hang, half, front: cells[0].y, rows: cells[0].y === cells.at(-1).y ? 1 : 2 };
   }
 
   /** The newest state of the table. Cheap, and safe to call as often as messages come. */
@@ -178,10 +185,10 @@ export class Chips {
   /** Puts more chips on a bet. */
   add(p, amount, now, still) {
     let fly = !still;
-    const more = chipsOf(amount - p.amount), top = p.chips.length + more.length;
+    const more = chipsOf(amount - p.amount), top = p.chips.length + more.length, most = p.mine ? MINE : HIGH;
     // Too high: change the old chips for bigger ones, and if that is not enough, all of them.
-    if (top > HIGH && p.chips.length) p.chips = chipsOf(p.amount).map((u) => ({ u, at: 0, dur: 0 }));
-    const all = p.chips.length + more.length > HIGH ? chipsOf(amount) : null, fresh = all ? all.splice(-Math.min(2, more.length)) : more;
+    if (top > most && p.chips.length) p.chips = chipsOf(p.amount).map((u) => ({ u, at: 0, dur: 0 }));
+    const all = p.chips.length && p.chips.length + more.length > most ? chipsOf(amount) : null, fresh = all ? all.splice(-Math.min(2, more.length)) : more;
     if (all) p.chips = all.map((u) => ({ u, at: 0, dur: 0 }));
     p.old = p.amount; p.amount = amount;
     let at = now;
@@ -206,7 +213,12 @@ export class Chips {
 
   /** Gives the biggest bets a place of their own. Whoever has one keeps it until a bigger bet needs it. */
   sit(side, now, still) {
-    const n = this.seats[side].slots.length, held = Array(n).fill(null), rest = [];
+    const all = this.seats[side].cells.length, rest = [];
+    // One place too few: the last one becomes the shared pile.
+    let n = 0;
+    for (const p of this.people.values()) if (p.side === side && !p.mine) n++;
+    n = Math.max(n, (this.t?.counts[side] ?? 0) - ([...this.people.values()].some((p) => p.mine && p.side === side) ? 1 : 0)) > all ? all - 1 : all;
+    const held = Array(n).fill(null);
     for (const p of this.people.values()) if (p.side === side && !p.mine) { if (p.slot !== null && p.slot >= 0 && p.slot < n && !held[p.slot]) held[p.slot] = p; else rest.push(p); }
     const move = (p, to) => { p.move = still || p.slot === null ? null : { from: p.slot, at: now }; p.slot = to; if (to < 0) p.piled = now; if (p.move) this.busy = Math.max(this.busy, now + 340); };
     for (const p of rest.sort((a, b) => b.amount - a.amount)) {
@@ -220,7 +232,7 @@ export class Chips {
     }
   }
 
-  spot(p, slot = p.slot) { return p.mine ? this.o.mine[p.side] : this.seats[p.side].slots[slot] ?? this.seats[p.side].pile; }
+  spot(p, slot = p.slot) { return p.mine ? this.o.mine[p.side] : this.seats[p.side].cells[slot] ?? this.seats[p.side].pile; }
   /** The place at the rail where someone sits: mine is the purse. */
   rail(p) {
     const seat = p.mine ? this.o.purse : this.o.seat?.(p.id, p.side);
@@ -228,11 +240,12 @@ export class Chips {
     const { x } = this.seats[p.side].pile, near = [...this.o.from].sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x));
     return near[p.n % Math.max(1, Math.ceil(near.length / 2))] ?? this.o.purse;
   }
-  /** Where chip number i of the shared pile lies: side by side, a few high, and then higher. */
-  pileAt(side, i) {
-    const { pile, away } = this.seats[side], c = Math.floor(i / PILE) % pile.cols, tier = Math.floor(i / (PILE * pile.cols));
-    const off = pile.cols === 2 ? [-0.51, 0.51][c] : [0, 1.02, -1.02][c];
-    return { x: pile.x + off * away * this.s, y: pile.y, z: tier * PILE + i % PILE };
+  /** How wide a label may be, so that it ends before the next one begins. */
+  room(side, foot) {
+    const { cells, half, pile, rows } = this.seats[side];
+    let room = Math.min(150, (foot.edge + 10) * 2);
+    for (const p of this.people.values()) if (p.side === side && !p.mine) { const c = cells[p.slot] ?? pile; if (c !== foot && c.y === foot.y) room = Math.min(room, Math.abs(c.x - foot.x) - 4); }
+    return rows > 1 ? Math.min(room, half * 2 + 6) : room;
   }
 
   /** Draws the table at this moment. Returns false when nothing moves. */
@@ -261,7 +274,7 @@ export class Chips {
   /** A chip on its way from one place to another, over a low arc. */
   hop(u, from, to, q, { lift = 0.8, spin = 0, a = 1, ease = inOut, shade = true } = {}) {
     const e = ease(q), x = mix(from.x, to.x, e), y = mix(from.y, to.y, e), up = lift * this.s * 4 * q * (1 - q) / this.step, z = mix(from.z ?? 0, to.z ?? 0, e) + up;
-    this.put(u, x, y, z, { a, r: spin * Math.sin(Math.PI * q), up: y > this.seats.player.front + 2 || up * this.step > this.s * 0.45 });
+    this.put(u, x, y, z, { a, r: spin * Math.sin(Math.PI * q), up: y > this.seats.player.front + 3 || up * this.step > this.s * 0.45 });
     if (shade) this.shades.push({ x: x + z * this.step * 0.3, y: y + z * this.step * 0.12, w: this.s * (1.15 + 0.3 * e), a: a * mix(0.35, 0.75, e) * clamp(1.25 - z / 26, 0.3, 1) });
   }
   /** A chip that just came down gives a little. */
@@ -271,9 +284,9 @@ export class Chips {
   betting(now) {
     const { t, s } = this, calm = this.calm.matches;
     const square = t.phase === 'bet' ? 0 : t.phase === 'lock' && !calm ? inOut(clamp((now - t.startedAt) / 380)) : 1;
-    const lie = (u, n, i, x, y, q) => this.put(u, x + wobble(n + i * 7) * s * 0.04 * (1 - square), y + wobble(n + i * 13) * s * 0.022 * (1 - square), i, { q });
+    const lie = (u, n, i, x, y, q, up = false) => this.put(u, x + wobble(n + i * 7) * s * 0.04 * (1 - square), y + wobble(n + i * 13) * s * 0.022 * (1 - square), i, { q, up });
     for (const side of ['player', 'banker']) {
-      const piled = [];
+      const piled = [], me = [...this.people.values()].find((p) => p.mine && p.side === side), mine = me ? me.chips.filter((c) => now >= c.at + c.dur).length : 0;
       let shown = 0;
       for (const p of this.people.values()) {
         if (p.side !== side) continue;
@@ -286,36 +299,40 @@ export class Chips {
           if (now < c.at) return;
           if (now < c.at + c.dur) return this.hop(c.u, (p.home ??= this.rail(p)), { x, y, z: i }, (now - c.at) / c.dur, { lift: 0.75, spin: wobble(p.n + i) * 0.5, ease: (q) => 1 - (1 - q) ** 1.6 });
           n = i + 1;
-          lie(c.u, p.n, i, x, y, this.squash(now - c.at - c.dur));
+          lie(c.u, p.n, i, x, y, this.squash(now - c.at - c.dur), go < 1);
         });
         if (!n) continue;
         this.shadow(x, y, n);
         const first = p.chips[0].at + p.chips[0].dur, show = calm || !first ? 1 : clamp((now - first) / 160);
         if (p.mine) this.rings.push({ x, y, a: show });
-        if (go === 1) this.tag(this.name(p, now >= (p.shown ?? 0) ? p.amount : p.old), to.x, to.y, show);
+        const text = this.name(p, now >= (p.shown ?? 0) ? p.amount : p.old);
+        if (go === 1 && (p.mine || !this.hidden(side, to, mine, text))) this.tag(text, to.x, to.y, show);
       }
-      this.pileUp(side, piled, now, lie, t.counts[side] - shown);
+      this.pileUp(side, piled, now, lie, t.counts[side] - shown, mine);
     }
   }
 
-  pileUp(side, piled, now, lie, count) {
-    const high = new Map();
-    let i = 0;
+  /** Is this label behind my own stack of n chips? Then it is not shown: half a name helps nobody. */
+  hidden(side, foot, n, text) {
+    const m = this.o.mine[side], { hang, lh } = this.seats[side];
+    return n > 0 && m.y - this.deep - n * this.step < foot.y + this.deep + hang + lh - 6 && Math.abs(m.x - foot.x) < (this.s + this.label(text).width / this.d) / 2 - 3;
+  }
+
+  pileUp(side, piled, now, lie, count, mine) {
+    const { pile } = this.seats[side];
+    let n = 0;
     for (const p of piled.sort((a, b) => a.piled - b.piled)) for (const [k, c] of p.chips.entries()) {
-      if (now < c.at || i >= CROWD * this.seats[side].pile.cols) continue;
-      const to = this.pileAt(side, i);
-      if (now < c.at + c.dur) { this.hop(c.u, (p.home ??= this.rail(p)), to, (now - c.at) / c.dur, { lift: 0.75, spin: wobble(p.n + k) * 0.5, ease: (q) => 1 - (1 - q) ** 1.6 }); continue; }
-      lie(c.u, i * 3 + 5, to.z, to.x, to.y, this.squash(now - c.at - c.dur));
-      high.set(to.x, { ...to, n: to.z + 1 });
-      i++;
+      if (now < c.at) continue;
+      if (now < c.at + c.dur) { this.hop(c.u, (p.home ??= this.rail(p)), { ...pile, z: n }, (now - c.at) / c.dur, { lift: 0.75, spin: wobble(p.n + k) * 0.5, ease: (q) => 1 - (1 - q) ** 1.6 }); continue; }
+      if (n < CROWD) { lie(c.u, n * 3 + 5, n, pile.x, pile.y, this.squash(now - c.at - c.dur)); n++; }
     }
-    for (const c of high.values()) this.shadow(c.x, c.y, c.n);
-    if (i && count > 0) this.tag(this.crowd(side, piled, count), this.seats[side].pile.x, this.seats[side].pile.y);
+    if (!n) return;
+    this.shadow(pile.x, pile.y, n);
+    const text = { sum: `${count} more`, crowd: side };
+    if (!this.hidden(side, pile, mine, text)) this.tag(text, pile.x, pile.y);
   }
 
-  name(p, amount) { return this.seats[p.side].names || p.mine ? { who: p.mine ? 'You' : p.name, sum: sol(amount), mine: p.mine, room: p.mine ? 90 : this.spot(p).room } : { hue: p.n, sum: brief(amount) }; }
-
-  crowd(side, piled, count) { return count === 1 && piled.length === 1 ? this.name(piled[0], piled[0].amount) : count > 99 && !this.seats[side].names ? '99+' : `${count} more`; }
+  name(p, amount) { return p.mine ? { who: 'You', sum: sol(amount), room: 120 } : { who: this.seats[p.side].names ? p.name : '', sum: amount, hue: p.n, side: p.side, room: this.room(p.side, this.spot(p)) }; }
 
   /* --- the result --------------------------------------------------------------- */
   /** Who gets which chips and when. Worked out once per hand and size, and then only played. */
@@ -323,70 +340,66 @@ export class Chips {
     const { t, o } = this, { kind, winner, potPaid } = t.outcome, stacks = [], flights = [];
     for (const side of ['player', 'banker']) {
       const { pile } = this.seats[side], piled = [];
-      let own = 0;
+      let own = 0, shown = 0;
       for (const p of this.people.values()) if (p.side === side) {
         if (p.slot < 0 && !p.mine) { piled.push(p); continue; }
-        own += p.amount;
-        stacks.push({ side, mine: p.mine, foot: this.spot(p), homes: [this.rail(p)], amount: p.amount, label: this.name(p, p.amount), columns: [{ ...this.spot(p), chips: p.chips.map((c) => ({ u: c.u, home: 0 })) }] });
+        own += p.amount; shown++;
+        stacks.push({ side, mine: p.mine, foot: this.spot(p), homes: [this.rail(p)], amount: p.amount, label: this.name(p, p.amount), chips: p.chips.map((c) => ({ u: c.u, home: 0 })) });
       }
       if (!piled.length) continue;
-      const columns = new Map();
-      piled.sort((a, b) => a.piled - b.piled).flatMap((p, home) => p.chips.map((c) => ({ u: c.u, home }))).slice(0, CROWD * pile.cols).forEach((c, i) => {
-        const at = this.pileAt(side, i);
-        if (!columns.has(at.x)) columns.set(at.x, { x: at.x, y: at.y, chips: [] });
-        columns.get(at.x).chips.push(c);
-      });
-      stacks.push({ side, foot: pile, homes: piled.map((p) => this.rail(p)), amount: t.pools[side] - own, label: this.crowd(side, piled, t.counts[side] - stacks.filter((x) => x.side === side).length), columns: [...columns.values()] });
+      const chips = piled.sort((a, b) => a.piled - b.piled).flatMap((p, home) => p.chips.map((c) => ({ u: c.u, home }))).slice(0, CROWD);
+      stacks.push({ side, foot: pile, homes: piled.map((p) => this.rail(p)), amount: t.pools[side] - own, label: { sum: `${t.counts[side] - shown} more`, crowd: side }, chips });
     }
     const all = t.pools.player + t.pools.banker;
     for (const k of stacks) {
-      k.count = k.columns.reduce((n, c) => n + c.chips.length, 0);
+      k.high = k.chips.length;
       k.lost = kind === 'win' && k.side !== winner;
       k.win = kind === 'win' && !k.lost ? winOf(t.pools, k.side, k.amount) : kind === 'tie' ? mulDiv(potPaid, k.amount, all) : 0;
       k.pay = [];
     }
     const paid = stacks.filter((k) => k.win > 0), heap = [];
-    /** Chips land on the lowest column of a stack. */
-    const land = (k) => { const c = k.columns.reduce((a, b) => (b.chips.length + (b.more ?? 0) < a.chips.length + (a.more ?? 0) ? b : a)); c.more = (c.more ?? 0) + 1; return { x: c.x, y: c.y, z: c.chips.length + c.more - 1 }; };
     const send = (list, sources) => {
       const gap = Math.min(70, (PAID - PAY - HOP - 40) / Math.max(1, list.length - 1));
-      list.forEach(({ u, k, to }, i) => sources(i, list).forEach((src, n) => {
-        const f = { u, from: src, at: PAY + i * gap + n * 14, to: null, k, n: i };
-        if (src.chip) src.chip.gone = f.at;
-        flights.push(f);
-        f.to = n ? flights.at(-2).to : to ?? land(k);
-        f.under = n > 0;
-      }));
+      list.forEach(({ u, k, to, way }, i) => {
+        const end = to ?? { ...k.foot, z: k.high++ };
+        sources(i, list).forEach((src, n) => {
+          const f = { u, from: src, to: end, at: PAY + i * gap + n * 14, k, n: i, way, under: n > 0 };
+          if (src.chip) src.chip.gone = f.at;
+          flights.push(f);
+        });
+      });
     };
     if (kind === 'win') {
-      const lost = stacks.filter((k) => k.lost), from = lost.flatMap((k) => k.columns.flatMap((c) => c.chips.map(({ u }, z) => ({ u, from: { x: c.x, y: c.y, z }, z }))));
-      const n = from.length, cols = clamp(Math.ceil(n / HEAP), 1, 7), per = Math.ceil(n / cols), mid = this.middle(winner, cols);
+      const lost = stacks.filter((k) => k.lost), from = lost.flatMap((k) => k.chips.map(({ u }, z) => ({ u, from: { ...k.foot, z }, z })));
+      const n = from.length, cols = clamp(Math.ceil(n / HEAP), 1, 7), per = Math.ceil(n / cols), mid = this.heap(cols);
       from.sort((a, b) => Math.abs(a.from.x - mid.x) - Math.abs(b.from.x - mid.x) || a.z - b.z).forEach((c, i) => {
         const p = mid.spots[Math.floor(i / per)];
         heap.push({ ...c, to: { x: p.x, y: p.y, z: i % per }, col: Math.floor(i / per), late: Math.abs(c.from.x - mid.x), gone: Infinity });
       });
       const far = Math.max(1, ...heap.map((c) => c.late));
       for (const c of heap) c.late = c.late / far * 0.16;
-      for (const k of paid) k.pay = chipsOf(k.win, Math.max(3, TALL * k.columns.length - k.count));
+      for (const k of paid) k.pay = chipsOf(k.win, Math.max(3, TALL - k.high));
       // Small change, until about as many chips go out as came in.
       let total = paid.reduce((sum, k) => sum + k.pay.length, 0);
       for (let go = true; go && total < n - 2;) {
         go = false;
         for (const k of [...paid].sort((a, b) => b.win - a.win)) {
-          const i = k.pay.findIndex((u) => CHANGE[u] && k.pay.length + CHANGE[u].length - 1 <= Math.max(3, TALL * k.columns.length - k.count));
+          const i = k.pay.findIndex((u) => CHANGE[u] && k.pay.length + CHANGE[u].length - 1 <= Math.max(3, TALL - k.high));
           if (i < 0 || total >= n - 2) continue;
           total += CHANGE[k.pay[i]].length - 1; k.pay.splice(i, 1, ...CHANGE[k.pay[i]]); go = true;
         }
       }
-      // One chip each in turn, with the table's part in between.
+      // One chip each in turn. What is left at the end is small: one chip for the table, one or two for the pot.
       const outs = [];
-      for (let i = 0; i < TALL * 3; i++) for (const k of paid) if (i < k.pay.length) outs.push({ u: k.pay[i], k });
-      outs.splice(Math.ceil(outs.length / 3), 0, { u: 1, to: { ...o.pot, z: 0 } });
-      outs.splice(Math.ceil(outs.length * 2 / 3), 0, { u: 1, to: { ...o.rack, z: 0 } });
+      for (let i = 0; i < TALL; i++) for (const k of paid) if (i < k.pay.length) outs.push({ u: k.pay[i], k });
+      const own = outs.length;
+      outs.push({ u: 1, to: { ...o.rack, z: 0 }, way: 'rack' }, { u: 1, to: { ...o.pot, z: 0 }, way: 'pot' });
+      if (n > 14) outs.push({ u: 1, to: { ...o.pot, z: 0.6 }, way: 'pot' });
+      const left = Math.max(0, n - outs.length + own);
       const columns = mid.spots.map((_, c) => heap.filter((h) => h.col === c));
       let spot = heap.at(-1)?.to ?? mid;
       send(outs, (i, list) => {
-        const take = Math.floor((i + 1) * n / list.length) - Math.floor(i * n / list.length), got = [];
+        const take = i < own ? Math.floor((i + 1) * left / own) - Math.floor(i * left / own) : 1, got = [];
         for (let j = 0; j < take; j++) {
           // Rather a chip of the right colour that lies on top, otherwise from the highest column.
           const high = columns.filter((c) => c.length).sort((a, b) => (b.at(-1).u === list[i].u) - (a.at(-1).u === list[i].u) || b.length - a.length)[0];
@@ -403,32 +416,40 @@ export class Chips {
       send(outs, () => [{ ...o.pot, z: 0 }]);
     }
     for (const k of paid) k.got = Math.min(PAID, ...flights.filter((f) => f.k === k).map((f) => f.at + HOP));
-    for (const k of stacks) k.high = Math.max(...k.columns.map((c) => c.chips.length + (c.more ?? 0)));
+    for (const k of stacks) {
+      const me = stacks.find((q) => q.mine && q.side === k.side), hides = (n) => me && !k.mine && this.hidden(k.side, k.foot, n, k.label);
+      k.bare = me && hides(me.chips.length) ? 2 : me && hides(me.high) ? 1 : 0;
+    }
     this.stagger(paid.filter((k) => k.win >= SOL / 10_000));
     return { stacks, heap, flights, leave: kind === 'win' || kind === 'tie' ? LEAVE : REFUND };
   }
 
-  /** Where the winnings are written: over each stack, and a line higher where they would run into each other. */
+  /**
+   * Where the winnings are written: over each stack, and a line higher where they would run into each
+   * other. Mine stand beside my stack, big, where no name is in the way.
+   */
   stagger(paid) {
     const done = [];
     for (const k of paid.sort((a, b) => b.foot.y - a.foot.y || a.foot.x - b.foot.x)) {
-      k.text = { win: `+${this.seats[k.side].names || k.mine ? sol(k.win) : brief(k.win)}`, mine: k.mine };
+      const seat = this.seats[k.side];
+      k.text = { win: `+${seat.names || k.mine ? sol(k.win) : brief(k.win)}`, mine: k.mine };
       const pic = this.label(k.text), w = pic.width / this.d - 6, h = pic.height / this.d - 3;
-      let y = k.foot.y - this.deep - k.high * this.step - 5 - this.s * 0.2;
+      if (k.mine) { k.at = { x: k.foot.x - seat.away * (this.s * 0.78 + w / 2), y: k.foot.y + h / 2 - this.step }; continue; }
+      let y = k.foot.y - this.deep - k.high * this.step - 3 - this.s * 0.1;
       for (const o of [...done].sort((a, b) => b.y - a.y)) if (Math.abs(o.x - k.foot.x) < (o.w + w) / 2 && y > o.y - o.h && y - h < o.y) y = o.y - o.h;
-      done.push({ x: k.foot.x, y: k.top = y, w, h });
+      done.push({ x: k.foot.x, y, w, h }); k.at = { x: k.foot.x, y };
     }
   }
 
-  /** The heap of lost chips: between the zones, on the losers' side of it, and not on the pot dish. */
-  middle(winner, cols) {
-    const { o, s, tilt } = this, a = o.zones[winner], b = o.zones[winner === 'player' ? 'banker' : 'player'], to = Math.sign(b.x + b.w / 2 - a.x - a.w / 2) || 1;
-    const edge = to > 0 ? a.x + a.w : a.x, gap = Math.max(0, to > 0 ? b.x - edge : edge - b.x - b.w), row = Math.min(3, cols), half = row * s * 0.52;
-    const x = edge + to * Math.max(gap / 2, half + s * 0.1), deep = s * tilt * 0.9;
-    let y = a.y + a.h / 2 + deep * 0.5;
-    if (Math.abs(o.pot.x - x) < half + s && Math.abs(o.pot.y - y) < s * 1.8) y = Math.max(a.y + a.h - s * tilt / 2, o.pot.y + s * 1.4 + (cols > 3 ? deep : 0));
-    const spots = [[0, 0], [1, 0], [-1, 0], [0.5, -1], [-0.5, -1], [0.5, 1], [-0.5, 1]].slice(0, cols), cx = spots.reduce((n, p) => n + p[0], 0) / cols;
-    return { x, y, spots: spots.map(([c, r]) => ({ x: x + (c - cx) * s * 1.03, y: y + r * deep })) };
+  /** The heap of lost chips. Its front edge is at the point that layout() gave, the rest stands behind, no wider than the gap between the zones. */
+  heap(cols) {
+    const { o, s, deep } = this, at = o.heap ?? { x: o.pot.x, y: o.pot.y - s }, [a, b] = [o.zones.player, o.zones.banker].sort((p, q) => p.x - q.x);
+    const most = clamp(Math.floor((b.x - a.x - a.w) / (s * 1.03)), 1, 4), spots = [];
+    for (let r = 0; spots.length < cols; r++) {
+      const n = Math.min(cols - spots.length, r % 2 && most > 2 ? most - 1 : most);
+      for (let i = 0; i < n; i++) spots.push({ x: at.x + (i - (n - 1) / 2) * s * 1.03, y: at.y - deep - r * deep * 1.8 });
+    }
+    return { x: at.x, y: at.y - deep, spots };
   }
 
   result(el) {
@@ -445,40 +466,40 @@ export class Chips {
     plan.stacks.forEach((k, i) => {
       if (k.lost) {
         const a = clamp(1 - (el - SWEEP) / 150);
-        if (a) this.tag(k.label, k.foot.x, k.foot.y, a);
+        if (a && k.bare < 2) this.tag(k.label, k.foot.x, k.foot.y, a);
         if (a && k.mine) this.rings.push({ x: k.foot.x, y: k.foot.y, a });
         return;
       }
       const start = plan.leave + (i % 4) * 30, out = clamp((el - start) / 160);
       if (calm && el >= plan.leave) return;
-      const lag = Math.min(9, 60 / k.high);
-      for (const c of k.columns) {
-        let n = 0;
-        const one = ({ u, home }, z, squash) => {
-          const q = clamp((el - start - z * lag) / 480);
-          n = Math.max(n, z + 1);
-          if (!q) return this.put(u, c.x, c.y, z, { q: squash });
-          if (q < 1) this.hop(u, { x: c.x, y: c.y, z }, { ...k.homes[home % k.homes.length], z: z * 0.4 }, q, { lift: k.mine ? 0.7 : 0.35, a: clamp((1 - q) * 4), shade: !z });
-        };
-        c.chips.forEach((chip, z) => one(chip, z, 1));
-        for (const f of plan.flights) if (f.k === k && !f.under && f.to.x === c.x && (calm ? el >= PAY : el >= f.at + HOP)) one({ u: f.u, home: f.n }, f.to.z, calm ? 1 : this.squash(el - f.at - HOP));
-        if (el < start) this.shadow(c.x, c.y, n);
-      }
+      const lag = Math.min(9, 60 / k.high), { x, y } = k.foot;
+      let n = 0;
+      const one = ({ u, home }, z, squash) => {
+        const q = clamp((el - start - z * lag) / 480);
+        n = Math.max(n, z + 1);
+        if (!q) return this.put(u, x, y, z, { q: squash });
+        if (q < 1) this.hop(u, { x, y, z }, { ...k.homes[home % k.homes.length], z: z * 0.4 }, q, { lift: k.mine ? 0.7 : 0.35, a: clamp((1 - q) * 4), shade: !z });
+      };
+      k.chips.forEach((chip, z) => one(chip, z, 1));
+      for (const f of plan.flights) if (f.k === k && !f.under && (calm ? el >= PAY : el >= f.at + HOP)) one({ u: f.u, home: f.n }, f.to.z, calm ? 1 : this.squash(el - f.at - HOP));
+      if (el < start) this.shadow(x, y, n);
       const since = calm ? el - PAY : el - k.got, won = k.text && since >= 0, seen = won ? (calm ? 1 : clamp(since / 140)) : 0;
       if (k.mine) {
         this.rings.push({ x: k.foot.x, y: k.foot.y, a: 1 - out });
         if (won && !calm && since < 700) this.rings.push({ x: k.foot.x, y: k.foot.y, a: 1 - since / 700, r: 1 + since / 700 });
       }
-      // Other people's names make room for what they won.
-      if (out < 1) this.tag(k.label, k.foot.x, k.foot.y, (1 - out) * (k.mine ? 1 : 1 - seen));
-      if (won && el < plan.leave + 260) this.notes.push({ x: k.foot.x, y: k.top + (calm ? 0 : (1 - clamp(since / 450)) ** 3 * s * 0.4), a: seen * clamp(1 - (el - plan.leave) / 260), text: k.text, free: true });
+      // With two rows the names make room for what is won in front of them, and so does one behind my growing stack.
+      if (out < 1 && k.bare < 2) this.tag(k.label, x, y, (1 - out) * (k.mine || (this.seats[k.side].rows === 1 && !k.bare) ? 1 : 1 - seen));
+      if (won && el < plan.leave + 260) this.notes.push({ x: k.at.x, y: k.at.y + (calm ? 0 : (1 - clamp(since / 450)) ** 3 * s * 0.4), a: seen * clamp(1 - (el - plan.leave) / 260), text: k.text, free: true });
     });
     if (calm) return;
     for (const f of plan.flights) {
       const q = (el - f.at) / HOP;
       if (q < 0 || (q >= 1 && (f.k || q > 1.5))) continue;
-      if (q >= 1) this.put(f.u, f.to.x, f.to.y, 0, { a: 1 - (q - 1) * 2, q: this.squash(el - f.at - HOP) });
-      else this.hop(f.u, f.from, f.to, q, { lift: 0.55 + (f.at % 5) * 0.05, spin: wobble(f.at) * 0.35 });
+      // The table's chip slides away over the felt and is gone before it arrives.
+      if (f.way === 'rack') { if (q < 1) this.hop(f.u, f.from, f.to, q, { lift: 0.04, a: clamp((0.9 - q) * 2.2) }); }
+      else if (q >= 1) this.put(f.u, f.to.x, f.to.y, f.to.z, { a: 1 - (q - 1) * 2, q: this.squash(el - f.at - HOP) });
+      else this.hop(f.u, f.from, f.to, q, { lift: f.way ? 0.9 : 0.55 + (f.at % 5) * 0.05, spin: wobble(f.at) * 0.35 });
     }
   }
 
@@ -498,44 +519,60 @@ export class Chips {
       if (c.q === 1 && !c.r) return ctx.drawImage(pic, snap(c.x - s / 2), snap(foot - h), s, h);
       ctx.save(); ctx.translate(c.x, foot); ctx.scale(2 - c.q, c.q); ctx.translate(0, -h / 2); ctx.rotate(c.r); ctx.drawImage(pic, -s / 2, -h / 2, s, h); ctx.restore();
     };
-    this.things.sort((a, b) => a.k - b.k);
-    for (const c of this.things) if (!c.up) chip(c);
     const label = (n) => {
-      const pic = this.label(n.text), w = pic.width / d, h = pic.height / d;
+      const pic = this.label(n.text), w = pic.width / d, h = pic.height / d, seat = this.seats[n.text.crowd ?? 'player'];
+      // The label of the pile has nobody on its outer side, so it moves that way.
+      const x = n.x + (n.text.crowd ? seat.away * Math.max(0, (w - this.room(n.text.crowd, seat.pile)) / 2) : 0);
       ctx.globalAlpha = n.a;
-      ctx.drawImage(pic, snap(clamp(n.x - w / 2, 2, Math.max(2, this.w - w - 2))), snap(n.free ? n.y - h : n.y + deep + this.seats.player.hang), w, h);
+      ctx.drawImage(pic, snap(clamp(x - w / 2, 2, Math.max(2, this.w - w - 2))), snap(n.free ? n.y - h : n.y + deep + seat.hang), w, h);
     };
-    for (const n of this.notes) if (!n.free) label(n);
+    // From the back to the front, each label right after its own row: no label ever lies on a stack.
+    for (const n of this.notes) if (!n.free) this.things.push({ note: n, k: n.y + 1 });
+    this.things.sort((a, b) => a.k - b.k);
+    for (const c of this.things) if (c.note) label(c.note); else if (!c.up) chip(c);
     for (const c of this.things) if (c.up) chip(c);
     for (const n of this.notes) if (n.free) label(n);
     ctx.globalAlpha = 1;
   }
 
-  /** A label as a picture, made once. text: 'words', { who, sum }, { hue, sum } or { win }. */
-  label(text) {
-    const t = typeof text === 'string' ? { sum: text } : text, key = `${t.who ?? ''}|${t.sum ?? ''}|${t.hue ?? ''}|${t.win ?? ''}|${t.mine ?? ''}|${t.room ?? ''}`;
-    const old = this.tags.get(key);
+  /**
+   * A label as a picture, made once. text: { sum } in words, { who, sum }, { win }, or for a person
+   * { who, sum in lamports, hue, side, room }: the whole name if there is room, then a shorter one, then
+   * the head of their animal.
+   */
+  label(t) {
+    const key = `${t.who ?? ''}|${t.sum ?? ''}|${t.hue ?? ''}|${t.side ?? ''}|${t.win ?? ''}|${t.mine ?? ''}|${Math.round(t.room ?? 0)}`, old = this.tags.get(key);
     if (old) return old;
     if (this.tags.size > 300) this.tags.clear();
-    const { d } = this, seat = this.seats.player, px = seat.names ? 12 : 11, probe = this.ctx, font = (w, n = px) => `${w} ${n}px Figtree, system-ui, sans-serif`;
+    const { d } = this, { px, lh, names } = this.seats.player, probe = this.ctx, font = (w, n = px) => `${w} ${n}px Figtree, system-ui, sans-serif`;
     const wide = (f, words) => { probe.font = f; return probe.measureText(words).width; };
     let out, x;
     const open = (w, h) => { out = sheet(Math.ceil(w) * d, Math.ceil(h) * d); x = out.getContext('2d'); x.scale(d, d); x.textBaseline = 'middle'; };
     if (t.win) {
-      const n = t.mine ? Math.round(px * 1.6) : Math.round(px * 1.2), f = font(800, n), w = wide(f, t.win);
+      const n = Math.round(px * (t.mine ? 1.8 : 1.15)), f = font(800, n), w = wide(f, t.win);
       open(w + 10, n * 1.35);
       x.font = f; x.lineJoin = 'round'; x.lineWidth = n * 0.32; x.strokeStyle = FELT.brown; x.strokeText(t.win, 5, n * 0.7); x.fillStyle = FELT.amber; x.fillText(t.win, 5, n * 0.7);
     } else {
-      const bold = font(800), thin = font(600), dot = t.hue === undefined ? 0 : 11, sum = wide(bold, t.sum), pad = seat.names ? 6 : 5, room = (t.room ?? 90) - pad * 2 - sum - 4;
-      let who = t.who ?? '';
-      while (who.length > 1 && wide(thin, who) > room) who = `${who.replace(/…$/, '').slice(0, -1).trimEnd()}…`;
-      const lead = who ? wide(thin, who) + 4 : dot, w = lead + sum + pad * 2, h = seat.lh;
-      open(w, h);
-      x.beginPath(); x.roundRect(0, 0, Math.ceil(w), h, h / 2); x.fillStyle = `${FELT.brown}cc`; x.fill();
-      if (dot) { x.beginPath(); x.arc(pad + 3.5, h / 2, 3.5, 0, 7); x.fillStyle = `hsl(${t.hue} 80% 62%)`; x.fill(); }
+      const bold = font(800), thin = font(600), pad = names ? 6 : 5, room = t.room ?? 200, size = (words) => wide(thin, words) + 4 + wide(bold, sum) + pad * 2;
+      let sum = typeof t.sum === 'number' ? sol(t.sum) : t.sum, who = t.who ?? '', head = 0;
+      if (t.hue !== undefined) {
+        // A shorter name keeps the word Bot and three letters, or it says nothing.
+        const least = /^Bot /.test(who) ? 7 : 3;
+        for (let n = who.length - 1; who && size(who) > room; n--) who = n < least ? '' : `${t.who.slice(0, n).trimEnd()}…`;
+        if (!who) { head = lh; for (let n = 2; n && head + 3 + wide(bold, sum) + pad > room; n--) sum = sol(t.sum, n) === '0' ? sum : sol(t.sum, n); }
+      }
+      const lead = head ? head + 3 : pad + (who ? wide(thin, who) + 4 : 0), w = lead + wide(bold, sum) + pad;
+      open(w, lh);
+      x.beginPath(); x.roundRect(0, 0, Math.ceil(w), lh, lh / 2); x.fillStyle = `${FELT.brown}cc`; x.fill();
+      if (head) {
+        const pic = this.head[t.side], r = lh / 2;
+        x.save(); x.beginPath(); x.arc(r, r, r, 0, 7); x.fillStyle = `hsl(${t.hue} 62% 60%)`; x.fill(); x.clip();
+        if (pic) { const pw = lh * (t.side === 'banker' ? 0.88 : 0.96), ph = pw * pic.naturalHeight / pic.naturalWidth, small = shrink(pic, pw * d, ph * d); x.drawImage(small, r - pw / 2, r - ph / 2 + 0.5, pw, ph); }
+        x.restore();
+      }
       x.fillStyle = FELT.cream;
-      if (who) { x.font = thin; x.fillText(who, pad, h / 2 + 0.5); }
-      x.font = bold; x.fillText(t.sum, pad + lead, h / 2 + 0.5);
+      if (who) { x.font = thin; x.fillText(who, pad, lh / 2 + 0.5); }
+      x.font = bold; x.fillText(sum, lead, lh / 2 + 0.5);
     }
     this.tags.set(key, out);
     return out;

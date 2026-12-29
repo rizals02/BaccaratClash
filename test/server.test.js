@@ -5,11 +5,11 @@ import http from 'node:http';
 import net from 'node:net';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createApp, SHOUTS } from '../server/app.js';
+import { buildOf, createApp, SHOUTS } from '../server/app.js';
 import { Store } from '../server/store.js';
 import { SLOT_GAP, solanaEntropy } from '../server/entropy.js';
 import { OneTable } from '../server/onetable.js';
@@ -122,9 +122,10 @@ test('names cannot pass for a bot, a wallet, nobody or someone else', async () =
   const { app, player } = await start({}, { bots: 2 });
   try {
     const a = await player(), b = await player();
-    for (const name of ['Kopi', 'kopi', 'Kopi bot', 'x-BOT', '7xKX...osgA', 'Kopi bot.', 'BOT Kopi', 'Kopi-', 'K\u043Epi', 'M\u043Ens', '\u3164\u3164', 'a', { toString: 1, valueOf: 1 }, null, 5]) assert.equal((await a.post('/api/name', { name })).status, 409, String(typeof name === 'object' ? 'object' : name));
+    for (const name of ['Kopi', 'kopi', 'Kopi bot', 'x-BOT', '7xKX...osgA', 'Kopi bot.', 'BOT Kopi', 'Kopi-', 'Ko\u0338pi', 'Bud\u0131\u0307', 'Budi\u0307', '\u0E31ab', 'a \u0E31b', '1\u0E48b', '\u0E13\u0E31\u0E48\u0E31b', '\u0E13\u20DDb', 'K\u043Epi', 'M\u043Ens', '\u3164\u3164', 'a', { toString: 1, valueOf: 1 }, null, 5]) assert.equal((await a.post('/api/name', { name })).status, 409, String(typeof name === 'object' ? 'object' : name));
     assert.equal((await a.post('/api/name', { name: 'Bédi' })).status, 200);
     assert.equal((await b.post('/api/name', { name: 'BÉDI' })).status, 409);
+    for (const name of ['ณัฐพล', 'ที่รัก', 'अमित', 'श्रीकांत', 'Nguyễn', 'محمد', 'Nat ณัฐ']) assert.equal((await a.post('/api/name', { name })).name, name.normalize('NFKC'));
     assert.equal((await a.post('/api/name', { name: 'Robot' })).status, 200);
   } finally { await app.stop(); }
 });
@@ -335,6 +336,64 @@ test('the scoreboard comes back after a restart, with pairs, also from old recor
   assert.deepEqual(history.map((h) => h.pair), hands.map(pairOf));
 });
 
+test('after a restart the scoreboard still begins with the first hand of its 78', async () => {
+  const file = temp(), s = new Store(file), hand = playHand(() => ({ rank: 7, suit: 0 }));
+  for (let no = 1; no <= 160; no++) s.closeRound({ no, kind: 'noclash', winner: hand.winner, hand, bets: [], payouts: [], pot: 0 });
+  s.close();
+  const { app } = await start({ times: { ...quick, bet: 5000 } }, { database: file });
+  try { assert.deepEqual([app.table.no, ...app.table.history.map((h) => h.no)], [161, 157, 158, 159, 160]); } finally { await app.stop(); }
+});
+
+test('the first message names the version of the page, and an open tab loads a new one once', async () => {
+  const dir = path.dirname(temp());
+  mkdirSync(path.join(dir, 'art')); writeFileSync(path.join(dir, 'a.js'), '1'); writeFileSync(path.join(dir, 'art/b.js'), '2');
+  const one = buildOf(dir);
+  assert.match(one, /^[0-9a-f]{10}$/); assert.equal(buildOf(dir), one);
+  writeFileSync(path.join(dir, 'art/b.js'), '3'); assert.notEqual(buildOf(dir), one);
+  const { app, base } = await start();
+  try {
+    const reader = (await fetch(`${base}/api/live`)).body.getReader();
+    assert.ok(Buffer.from((await reader.read()).value).toString().includes(`"build":"${buildOf(path.join(import.meta.dirname, '../web'))}"`));
+    await reader.cancel();
+  } finally { await app.stop(); }
+
+  // The page's side, with a pretend browser. A reload forgets everything but the storage.
+  const store = new Map(); let line, reloads = 0, dialog = null;
+  const pretend = { location: { reload: () => { reloads++; } }, sessionStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }, document: { addEventListener() {}, querySelector: () => dialog },
+    EventSource: class { constructor() { this.on = {}; line = this; } addEventListener(k, f) { (this.on[k] ??= []).push(f); } close() {} }, fetch: async () => ({ ok: true, json: async () => ({ id: 'a' }) }) };
+  const before = Object.fromEntries(Object.keys(pretend).map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)])), timer = globalThis.setInterval;
+  for (const [k, value] of Object.entries(pretend)) Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
+  let watch; globalThis.setInterval = (f) => { watch = f; return 0; };
+  const say = (kind, v) => line.on[kind].forEach((f) => f({ data: JSON.stringify(v) }));
+  const load = async () => { line = null; page.liveTable().start({ me() {}, table() {}, lost() {}, shout() {}, stop() {} }); await until(() => line); };
+  try {
+    await load();
+    const hello = (build, phase, bet = null) => { say('table', { build, no: 5, phase, bets: [] }); say('me', { id: 'a', round: 5, bet }); };
+    hello('v1', 'bet'); assert.equal(reloads, 0);
+    hello('v2', 'bet', { side: 'player', amount: 1 }); assert.equal(reloads, 0, 'not with a bet on the table');
+    say('change', { phase: 'deal' }); assert.equal(reloads, 0, 'not while cards are dealt');
+    dialog = {}; say('change', { phase: 'result' }); assert.equal(reloads, 0, 'not while a window is open');
+    dialog = null; say('change', { now: 1 }); assert.equal(reloads, 1);
+    say('change', { now: 2 }); assert.equal(reloads, 1);
+    await load(); // and by chance it reaches the old version first, as in the middle of a deploy
+    hello('v1', 'bet'); hello('v2', 'bet'); hello('v1', 'bet'); hello('v2', 'bet');
+    assert.equal(reloads, 1, 'never in circles');
+
+    // A line that is open and dead. `ago` is how long ago the server's clock passed the end of the phase.
+    const late = (phase, ago) => { say('table', { build: 'v1', no: 6, phase, bets: [], now: 1000, endsAt: 1000 - ago, times: { drawTimeout: 20_000 } }); };
+    const clock = Date.now; let ahead = 0; Date.now = () => clock() + ahead;
+    try {
+      for (const [phase, wait, again] of [['bet', 3500, false], ['bet', 4500, true], ['deal', 4500, true], ['lock', 4500, false], ['lock', 24_500, true]]) {
+        ahead = 0; late(phase, 0); const was = line; ahead = wait; watch();
+        assert.equal(line !== was, again, `${phase} ${wait} ms`);
+        const now = line; watch(); assert.equal(line, now, 'then it gives the new line time');
+      }
+      ahead = 0; late('deal', 6000); const was = line; ahead = 9000; watch();
+      assert.equal(line, was, 'the server says itself that the hand is late');
+    } finally { Date.now = clock; }
+  } finally { globalThis.setInterval = timer; for (const [k, d] of Object.entries(before)) if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; }
+});
+
 test('with a full disk the hand waits, no chip is lost, and it goes on when there is room', async () => {
   const { app, player } = await start({ log: quiet, patience: 3000, times: { ...quick, bet: 400 } });
   try {
@@ -386,7 +445,7 @@ test('old hands go before the file fills the disk, and forgotten guests go too',
 test('files: types, a small copy for browsers that take gzip, and no second download', async () => {
   const { app, base } = await start();
   try {
-    for (const [url, type] of [['/', 'text/html'], ['/core/table.js', 'text/javascript'], ['/fonts/figtree.woff2', 'font/woff2'], ['/icon.svg', 'image/svg+xml'], ['/art/coin.webp', 'image/webp']]) {
+    for (const [url, type] of [['/', 'text/html'], ['/core/table.js', 'text/javascript'], ['/fonts/figtree.woff2', 'font/woff2'], ['/icon.svg', 'image/svg+xml'], ['/art/chip-1.webp', 'image/webp']]) {
       const res = await fetch(base + url), size = (await res.arrayBuffer()).byteLength, tag = res.headers.get('etag');
       assert.ok(res.status === 200 && res.headers.get('content-type').startsWith(type) && size > 100, url);
       const again = await fetch(base + url, { headers: { 'if-none-match': tag } });
@@ -495,4 +554,21 @@ test('people who land on either machine sit at one table', async () => {
     list = null;
     await until(async () => (await fetch(`${apps.bb22bb22.base}/`, { redirect: 'manual' })).status === 200);
   } finally { for (const { app } of Object.values(apps)) await app.stop(); }
+});
+
+test('a spare machine stops itself, and never the one with the table', async () => {
+  let list = 'aa11aa11 iad,bb22bb22 iad', failed = 0;
+  const gone = [], boot = (id) => start({ log: quiet, times: { ...quick, bet: 5000 }, lookup: async () => { if (!list) { failed++; throw new Error('no answer'); } return [[list]]; }, lookEvery: 10, spareAfter: 1000, onSpare: () => gone.push(id) }, { machine: { app: 'x', id } });
+  const low = await boot('aa11aa11'), high = await boot('bb22bb22'), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  try {
+    await wait(600); list = null; await until(() => failed > 1); list = 'aa11aa11 iad,bb22bb22 iad';
+    await wait(600); assert.deepEqual(gone, [], 'the time starts again after a look that failed');
+    await fetch(high.base, { headers: { 'fly-replay-failed': 'instance=aa11aa11;reason=timeout' } });
+    await wait(600); assert.deepEqual(gone, [], 'and when the other machine did not answer a visitor');
+    assert.equal((await fetch(`${high.base}/api/health`)).status, 200, 'healthy all the time, as a deploy wants');
+    await until(() => gone.length); await wait(1300);
+    assert.deepEqual(gone, ['bb22bb22'], 'only the spare, and only once');
+    list = 'aa11aa11 iad'; await wait(100); list = null; await wait(100);
+    assert.deepEqual(gone, ['bb22bb22'], 'alone, or without answers, it stays');
+  } finally { await low.app.stop(); await high.app.stop(); }
 });

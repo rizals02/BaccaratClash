@@ -13,6 +13,8 @@ const $ = (id) => document.getElementById(id);
 const source = liveTable();
 /** Lamports as SOL, four decimals at most and never rounded up. */
 const sol = (n) => (Math.floor(n / (SOL / 10_000)) / 10_000).toLocaleString('en-US', { maximumFractionDigits: 4 });
+/** Three decimals on a phone, where there is no room for more. */
+const short = (n) => (upright.matches ? sol(n).replace(/(\.\d{3})\d+$/, '$1') : sol(n));
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 const SIDES = { player: 'P', banker: 'B' }, NAMES = { player: 'Ram', banker: 'Bull' }, OTHER = { player: 'banker', banker: 'player' };
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* fine */ } } };
@@ -33,7 +35,7 @@ $('tray').append(...SIZES.map((n) => {
   const l = el('label'), i = el('input');
   Object.assign(i, { type: 'radio', name: 'chip', id: `chip${String(n).replace('.', '-')}`, value: n, checked: n === size });
   i.setAttribute('aria-label', `${n} SOL`);
-  i.addEventListener('change', () => { size = n; store.set('clash.size', n); dock(); });
+  i.addEventListener('change', () => { size = n; store.set('clash.size', n); measure(); dock(); });
   l.append(i, Object.assign(new Image(), { src: `art/chip-${n}.webp`, alt: '', draggable: false }), el('span', '', n)); return l;
 }));
 /** A player's picture: always their own colour, and the animal they are betting on. */
@@ -51,13 +53,13 @@ const PLACES = [[8.6, 36], [4.9, 49], [4.2, 62.5], [8.2, 76]], seats = [...PLACE
   return { x, y, li, id: null, last: 0 };
 });
 function sit() {
-  for (const s of seats) if (s.id && t.no - s.last > 2) s.id = null;
+  for (const s of seats) if (s.id && Math.abs(t.no - s.last) > 2) s.id = null;
   for (const b of t.bets) {
     if (b.id === me?.id) continue;
     let s = seats.find((v) => v.id === b.id);
     // Ram's people like to sit on the left, Bull's on the right, if there is room.
     if (!s && t.phase === 'bet') { const free = seats.filter((v) => !v.id); s = free.find((v) => (v.x < 50) === (b.side === 'player')) ?? free[0]; if (s) s.id = b.id; }
-    if (s) { s.last = t.no; s.name = b.name; }
+    if (s) { s.last = t.no; s.name = called(b); }
   }
   for (const s of seats) {
     s.li.hidden = !s.id;
@@ -68,8 +70,14 @@ function sit() {
     av.style.setProperty('--h', hueOf(s.id)); put(s.li.children[1], s.name);
   }
 }
+/** A bot is always called a bot. */
+const called = (b) => (b.bot ? `Bot ${b.name}` : b.name);
 /** The table's list holds the 60 biggest bets. Yours must be on the felt even when it is not one of them. */
-const felt = () => { const bet = myBet(); return !bet || t.bets.some((b) => b.id === me.id) ? t : { ...t, bets: [...t.bets, { id: me.id, name: me.name, ...bet }] }; };
+function felt() {
+  const bet = myBet(), bets = t.bets.map((b) => ({ ...b, name: called(b) }));
+  if (bet && !bets.some((b) => b.id === me.id)) bets.push({ id: me.id, name: me.name, ...bet });
+  return { ...t, bets };
+}
 /** What someone shouts, next to them. */
 function bubble(at, text) {
   at.querySelector('.bubble')?.remove();
@@ -84,20 +92,23 @@ let mouth = [0, 0];
 function measure() {
   const box = $('table').getBoundingClientRect(), W = box.width, H = box.height, tall = upright.matches;
   const at = (x, y) => ({ x: x * W / 100, y: y * H / 100 }), area = (x, y, w, h) => ({ ...at(x, y), w: w * W / 100, h: h * H / 100 });
-  const seat = $('seat').getBoundingClientRect(), purse = { x: seat.left - box.left + 26, y: seat.top - box.top + seat.height / 2 };
+  // Your chips fly from the one you picked in the tray, and come back to it.
+  const mine = $('tray').querySelector('label:has(:checked)').getBoundingClientRect(), purse = { x: mine.left - box.left + mine.width / 2, y: mine.top - box.top + mine.height / 2 };
+  // Phones differ a lot in height, so there the stacks begin under the line that says what a win pays.
+  const said = $('paysP').getBoundingClientRect(), foot = said.top - box.top + parseFloat(getComputedStyle($('paysP')).lineHeight), small = Math.min(W * 0.085, H * 0.05), first = Math.max(H * 0.605, foot + small * 0.75), room = Math.max(H * 0.735 - first, small * 0.6);
   mouth = tall ? [47.9 * W / 100, 22 * H / 100] : [48.9 * W / 100, 31 * H / 100];
   chips.layout(tall ? {
-    size: Math.min(W * 0.085, H * 0.05), zones: { player: area(3.4, 60.5, 36.4, 13), banker: area(60.2, 60.5, 36.4, 13) }, mine: { player: at(22, 78), banker: at(78, 78) },
-    purse, pot: at(50, 60.5), rack: at(50, 21), from: [at(-4, 40), at(-4, 60), at(-4, 78), at(104, 40), at(104, 60), at(104, 78)], seat: () => null, max: 4,
+    size: small, zones: { player: { ...area(3.4, 0, 36.4, 0), y: first, h: room }, banker: { ...area(60.2, 0, 36.4, 0), y: first, h: room } }, mine: { player: at(22, 78), banker: at(78, 78) },
+    purse, pot: at(50, 60.5), heap: at(50, 53), rack: at(62, 17.5), from: [at(-4, 40), at(-4, 60), at(-4, 78), at(104, 40), at(104, 60), at(104, 78)], seat: () => null, max: 4,
   } : {
     size: Math.min(W * 0.04, H * 0.086), zones: { player: area(13.4, 58.3, 29, 14.5), banker: area(57.6, 58.3, 29, 14.5) }, mine: { player: at(24, 75), banker: at(76, 75) },
-    purse, pot: at(50, 59.5), rack: at(50, 29), from: [at(12, 92), at(20, 97), at(80, 97), at(88, 92)],
+    purse, pot: at(50, 59.5), heap: at(50, 50), rack: at(58, 21), from: [at(12, 92), at(20, 97), at(80, 97), at(88, 92)],
     seat: (id) => { const s = seats.find((v) => v.id === id); return s ? at(s.x, s.y) : null; }, max: 6,
   });
 }
 
 /* --- the cards ------------------------------------------------------------------------ */
-let deck = [];
+let deck = [], yours = false; // yours: a card of your side is being squeezed right now
 function lay() {
   for (const d of deck) d.slot.remove();
   for (const s of Object.values(SIDES)) { $(`hand${s}`).classList.remove('third'); $(`total${s}`).hidden = true; put($(`total${s}`), ''); }
@@ -118,6 +129,7 @@ function deal(now) {
   // When the hand is paid, the cards go away before the next one opens.
   const away = over ? clamp((now - t.startedAt - (t.times.result - 1100)) / 500) : 0;
   if (away) for (const s of Object.values(SIDES)) $(`total${s}`).hidden = true;
+  let live = false;
   for (const d of deck) {
     if (d.slot.hidden !== ms < d.in) {
       d.slot.hidden = ms < d.in;
@@ -130,20 +142,25 @@ function deal(now) {
     if (away) move = `translate(0, ${-60 * ease(away)}px) ${move === 'none' ? '' : move}`;
     if (d.move !== move) d.slot.style.transform = d.move = move;
     d.slot.style.opacity = away ? 1 - away : '';
+    // It comes closer just before its squeeze, so that it is at its full size when the squeeze begins.
+    const near = d.peel !== null && ms >= d.peel - 170 && ms < d.open;
+    if (d.near !== near) { d.near = near; d.slot.classList.toggle('peels', near); d.slot.classList.toggle('yours', near && myBet()?.side === d.side); }
+    if (near && myBet()?.side === d.side && !d.c.shown) live = true;
     const late = ms - d.open > 500;
     if (ms >= d.open) {
       if (!d.opened) {
-        d.opened = true; d.slot.classList.remove('peels');
+        d.opened = true;
         if (d.peel === null) { if (!d.c.isOpen) d.c.turn(late); } else d.c.snap(late);
         if (!late) play('flip');
         tally(d.side, late);
       }
     } else if (d.peel === null) { if (ms >= d.open - t.times.flip && !d.c.isOpen) d.c.turn(false); }
     else if (ms >= d.peel) {
-      if (!d.slot.classList.contains('peels')) { d.slot.classList.add('peels'); play('peel'); leans(d.side, 'tense', t.times.squeeze); }
+      if (!d.began) { d.began = true; play('peel'); leans(d.side, 'tense', t.times.squeeze); }
       d.c.squeeze(clamp((ms - d.peel) / t.times.squeeze));
     }
   }
+  if (yours !== live) { yours = live; dock(); }
 }
 /** The total of the cards that everyone may know by now. */
 function tally(side, quiet) {
@@ -199,6 +216,7 @@ function frame() {
 function dock() {
   if (!t) return;
   const open = t.phase === 'bet' && t.endsAt > clock() && !lost, bet = myBet();
+  wallet();
   const full = (bet?.amount ?? 0) + stakeNow() > MAX_BET;
   for (const [side, s] of Object.entries(SIDES)) {
     const b = $(`bet${s}`), mine = bet?.side === side ? bet.amount : 0, other = bet && !mine, against = t.pools[OTHER[side]];
@@ -208,7 +226,7 @@ function dock() {
     for (const p of document.querySelectorAll(`.print .${side}`)) p.classList.toggle('mine', Boolean(mine));
     // What a win pays on top of the bet, right now. It moves with every bet at the table.
     const stake = mine || stakeNow(), pools = mine ? t.pools : { ...t.pools, [side]: t.pools[side] + stake }, win = against ? winOf(pools, side, stake) : 0;
-    put($(`pays${s}`), t.phase === 'result' ? '' : mine ? (against ? `${upright.matches ? 'Yours' : `Your ${sol(mine)}`} wins ${sol(win)}` : upright.matches ? `Nobody on ${NAMES[OTHER[side]]}` : `Your ${sol(mine)} waits for the other side`) : other ? '' : against ? `${size} wins ${sol(win)}` : open ? `Nobody on ${NAMES[OTHER[side]]}${upright.matches ? '' : ' yet'}` : '');
+    put($(`pays${s}`), t.phase === 'result' ? '' : mine ? (against ? `${upright.matches ? 'Yours' : `Your ${sol(mine)}`} wins ${short(win)}` : upright.matches ? `Nobody on ${NAMES[OTHER[side]]}` : `Your ${sol(mine)} waits for the other side`) : other ? '' : against ? `${size} wins ${short(win)}` : open ? `Nobody on ${NAMES[OTHER[side]]}${upright.matches ? '' : ' yet'}` : '');
     $(`tag${s}`).hidden = t.phase !== 'bet' || !against || !t.pools[side] || against < t.pools[side] * 1.25;
     b.setAttribute('aria-label', `${mine ? 'Add' : 'Bet'} ${size} SOL ${mine ? 'to' : 'on'} ${NAMES[side]}. ${sol(t.pools[side])} SOL there now. ${against ? `${stake === mine ? 'Your bet' : 'It'} would win ${sol(win)} right now` : 'Nobody on the other side yet'}`);
   }
@@ -217,6 +235,7 @@ function dock() {
   else if (flash && flash.until > Date.now()) { text = flash.text; tone = 'bad'; }
   else if (!me) text = 'Finding you a seat.';
   else if (bet && t.phase === 'result') ({ text, tone } = verdict(bet));
+  else if (yours) { text = 'Your card. Drag it to peek, or tap to open.'; tone = 'live'; }
   else if (bet) {
     // What it pays changes with every bet at the table. That stands on the felt, and is not read out loud each time.
     text = !open ? `You’re on ${NAMES[bet.side]} with ${sol(bet.amount)} SOL.` : full ? `You’re on ${NAMES[bet.side]}. ${sol(bet.amount) === sol(MAX_BET) ? 'That’s the most for one hand.' : `The most for one hand is ${sol(MAX_BET)} SOL.`}` : `You’re on ${NAMES[bet.side]}. Tap again to add more.`;
@@ -228,6 +247,15 @@ function dock() {
   $('line').className = `line ${tone}`;
 }
 
+/** Your balance. After a win it waits until the chips have come home. */
+let shownBalance = null;
+function wallet() {
+  if (!me) return;
+  const paid = myBet() && shownBalance !== null && me.balance > shownBalance;
+  if (paid && !halted && !lost && (t.phase === 'deal' || (t.phase === 'result' && clock() - t.startedAt < 2900))) return;
+  if (paid && t.phase === 'result' && !calm.matches) { const b = $('myBalance'); b.classList.remove('grows'); b.offsetWidth; b.classList.add('grows'); }
+  if (shownBalance !== me.balance || $('myBalance').textContent === '0') { shownBalance = me.balance; const text = sol(me.balance); put($('myBalance'), upright.matches ? text.replace(/(\.\d\d)\d+$/, '$1') : text); }
+}
 /** What this hand did to your balance. */
 function verdict({ side, amount }) {
   const { kind, winner, potPaid } = t.outcome;
@@ -313,10 +341,11 @@ function lists() {
 const news = (text, side) => say(el('li', `news ${side ?? ''}`, text));
 
 function road() {
-  drawWall($('wall'), t.history, { derived: !upright.matches && innerHeight > 540 });
+  // The three small roads only where they are big enough to read. The scorecard always has them.
+  drawWall($('wall'), t.history, { derived: $('wall').clientHeight > 150 && !upright.matches });
   const n = { player: 0, banker: 0, tie: 0 };
   for (const h of t.history) n[h.winner]++;
-  put($('tally'), t.history.length ? `The last ${t.history.length} hands at this table.` : 'The first hand is on its way.');
+  put($('tally'), t.history.length ? `${t.history.length} ${t.history.length === 1 ? 'hand' : 'hands'} on this board. A new board starts after 78.` : 'A new board. The first hand is on its way.');
   if ($('scoreBox').open) drawCard($('sheet'), t.history);
   $('sheet').setAttribute('aria-label', `Last ${t.history.length} hands: Ram ${n.player}, Bull ${n.banker}, Tie ${n.tie}`);
 }
@@ -345,7 +374,7 @@ function onMe(next) {
   const bet = myBet(), n = bet && notes.get(t.no);
   if (n && t.phase !== 'result') { n.bet = { id: me.id, ...bet }; n.betOpen = t.phase === 'bet'; }
   $('myAv').style.setProperty('--h', me ? hueOf(me.id) : 210);
-  put($('myBalance'), me ? (upright.matches ? sol(me.balance).replace(/(\.\d\d)\d+$/, '$1') : sol(me.balance)) : '0');
+  wallet();
   $('myAv').classList.toggle('bull', bet?.side === 'banker');
   $('seat').setAttribute('aria-label', me ? `${me.name}, ${sol(me.balance)} practice SOL. Open your seat` : 'Your seat');
   dock();
@@ -366,7 +395,23 @@ async function act(name, data) {
   try { flash = null; return await source.act(name, data); }
   catch (e) { flash = { text: e.message, until: Date.now() + 3500 }; dock(); return null; }
 }
-for (const [side, s] of Object.entries(SIDES)) $(`bet${s}`).addEventListener('click', () => $(`bet${s}`).getAttribute('aria-disabled') === 'true' || act('bet', { side, amount: stakeNow(), round: t.no }));
+// A tap that only closes the menu or the chat must not put chips down as well.
+let closing = false;
+document.addEventListener('pointerdown', (e) => { const open = document.querySelector(':popover-open'); closing = Boolean(open && !open.contains(e.target)); }, true);
+const tell = (text) => { flash = { text, until: Date.now() + 2600 }; dock(); };
+for (const [side, s] of Object.entries(SIDES)) $(`bet${s}`).addEventListener('click', (e) => {
+  const b = $(`bet${s}`), bet = myBet();
+  // A tap leaves no focus ring behind. The keyboard keeps its place.
+  if (e.detail) b.blur();
+  if (closing && e.detail) { closing = false; return; }
+  if (b.getAttribute('aria-disabled') !== 'true') {
+    const chip = $('tray').querySelector('label:has(:checked)');
+    chip.classList.remove('tossed'); chip.offsetWidth; chip.classList.add('tossed');
+    act('bet', { side, amount: stakeNow(), round: t.no });
+  } else if (!t || !me || lost) return;
+  else if (bet && bet.side !== side) tell(`You’re on ${NAMES[bet.side]} this hand. One side per hand.`);
+  else if (t.phase !== 'bet') tell('Betting is closed. Wait for the next hand.');
+});
 // Holding Enter down must not bet again and again.
 for (const s of ['P', 'B']) $(`bet${s}`).addEventListener('keydown', (e) => { if (e.repeat) e.preventDefault(); });
 for (const [side, s] of Object.entries(SIDES)) for (const [e, on] of [['pointerenter', true], ['pointerleave', false]]) $(`bet${s}`).addEventListener(e, () => { for (const p of document.querySelectorAll(`.print .${side}`)) p.classList.toggle('over', on && $(`bet${s}`).getAttribute('aria-disabled') !== 'true'); });
@@ -427,7 +472,7 @@ proof.append(el('h3', '', 'Nothing checked yet'), el('p', '', 'Type a hand numbe
 let checked = false;
 async function check() {
   checked = true;
-  const typed = $('checkNo').value.trim(), no = typed ? Number(typed) : (t?.history.at(-1)?.no ?? 0);
+  const typed = $('checkNo').value.trim(), no = typed ? Number(typed) : t ? t.no - (t.phase === 'result' ? 0 : 1) : 0;
   try {
     if (!Number.isInteger(no) || no < 1) throw new Error(typed ? 'Type a whole number, such as 12.' : 'No hand has finished yet.');
     const r = await source.round(no), seen = notes.get(no), again = Boolean(seen && seen.run && seen.run !== r.run), c = checkRound(r, again ? null : seen), list = el('ol');

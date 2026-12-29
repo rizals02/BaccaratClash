@@ -10,7 +10,7 @@ export const MIN_BET = SOL / 10;
 export const MAX_BET = 10 * SOL;
 /** Below this you can take a new START balance, free. */
 export const REFILL_BELOW = MIN_BET;
-export const TIMES = { bet: 15_000, lock: 2_500, gap: 260, slide: 300, flip: 300, squeeze: 1_500, pause: 350, settleGap: 800, result: 6_500, drawTimeout: 20_000 };
+export const TIMES = { bet: 15_000, lock: 2_500, gap: 260, slide: 300, flip: 300, squeeze: 1_500, pause: 350, settleGap: 500, result: 5_200, drawTimeout: 20_000 };
 
 /**
  * The whole deal, in ms after it starts, the way it goes at a real table. Four cards come out face
@@ -41,6 +41,10 @@ export function dealTimes(hand, t = TIMES) {
   return { cards, end: at - t.pause + t.settleGap };
 }
 
+/** The scoreboard starts again every 78 hands, like a new shoe, so that its roads never shift. */
+export const BOARD = 78;
+const boardOf = (no) => Math.floor((no - 1) / BOARD);
+
 export class RuleError extends Error {}
 
 /**
@@ -59,6 +63,7 @@ export class Table {
   open(no) {
     const seed = this.newSeed();
     this.no = no;
+    this.history = this.history.filter((h) => boardOf(h.no) === boardOf(no));
     this.phase = 'bet';
     this.seed = seed;
     this.seedHash = seedHashOf(seed);
@@ -148,11 +153,7 @@ export class Table {
     // One call, so the server can save the round and every payout together or not at all.
     this.onRound(record);
     this.pot = outcome.potAfter;
-    if (this.hand) {
-      this.history = [...this.history, scoreOf(this.no, this.hand)];
-      // Six at a time, a whole column, so the scorecard does not shift with every hand.
-      if (this.history.length > 126) this.history = this.history.slice(6);
-    }
+    if (this.hand) this.history = [...this.history, scoreOf(this.no, this.hand)];
     this.phase = 'result';
     this.startedAt = now;
     this.endsAt = now + this.times.result;

@@ -151,6 +151,16 @@ test('a full round, start to finish', async () => {
   await step(6_500); assert.deepEqual([table.phase, table.no], ['bet', 2]);
 });
 
+test('the scoreboard starts again every 78 hands', async () => {
+  const { table, step } = rig(), hand = async () => { for (const ms of [15_000, 2_500, 12_000, 5_200]) await step(ms); };
+  for (let no = 1; no <= 80; no++) {
+    assert.deepEqual([table.no, table.history.length, table.history[0]?.no], [no, (no - 1) % 78, no === 1 || no === 79 ? undefined : no < 79 ? 1 : 79]);
+    await hand();
+  }
+  const again = (round) => new Table({ accounts: {}, newSeed: () => 'x', round, history: table.history.concat({ no: 78 }, { no: 156 }) }).history.map((h) => h.no);
+  assert.deepEqual([again(81), again(157)], [[79, 80, 156], []], 'also with the hands a restart brings back');
+});
+
 test('if no random number comes, everyone gets their bet back', async () => {
   const { book, table, rounds, step } = rig({ entropy: async () => { throw new Error('down'); } });
   table.bet('a', 'player', 1 * SOL); table.bet('b', 'banker', 1 * SOL);

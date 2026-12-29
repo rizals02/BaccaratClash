@@ -16,6 +16,10 @@ kill_timeout = 10
 [deploy]
   strategy = 'rolling'
 
+# Starts again after a crash, but not after a clean end: a spare second machine stops itself that way.
+[[restart]]
+  policy = 'on-failure'
+
 [env]
   PORT = '8080'
   PUBLIC_ORIGIN = 'https://baccaratclash.fly.dev'
@@ -32,8 +36,8 @@ kill_timeout = 10
 [http_service]
   internal_port = 8080
   force_https = true
-  # Sleeps when nobody is there and wakes up in a few seconds for the next visitor. Someone who
-  # watches keeps it awake. To keep the table running day and night, use 'off' and 1.
+  # The machine sleeps a few minutes after the last visitor leaves, and wakes up for the next one.
+  # To keep the table running day and night, use 'off' and 1.
   auto_stop_machines = 'stop'
   auto_start_machines = true
   min_machines_running = 0
@@ -47,7 +51,7 @@ kill_timeout = 10
 
   [[http_service.checks]]
     grace_period = '10s'
-    interval = '30s'
+    interval = '15s'
     timeout = '5s'
     method = 'GET'
     path = '/api/health'

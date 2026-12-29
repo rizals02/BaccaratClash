@@ -1,15 +1,12 @@
 // What the dealers say, worked out from the clock alone, so that a page that was hidden says the right thing at once.
-import { RANKS, cardValue, handTotal } from './core/baccarat.js';
+import { handTotal } from './core/baccarat.js';
 import { TIMES, dealTimes } from './core/table.js';
 
 const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
-const FACES = { A: 'an ace', 10: 'a ten', J: 'a jack', Q: 'a queen', K: 'a king' };
 const SIDES = { player: 'Ram', banker: 'Bull' };
 const LAST_BETS = 5_000;
 /** The shortest time a call stays. A later one waits for it, which can make a call late but never early. */
 const HOLD = 700;
-
-const shown = (card) => FACES[RANKS[card.rank]] ?? WORDS[cardValue(card)];
 
 /** Every call of a deal: [{ at, text, who }], in the order they are made. */
 export function dealCalls(hand, NAMES = SIDES, times = TIMES) {
@@ -22,7 +19,8 @@ export function dealCalls(hand, NAMES = SIDES, times = TIMES) {
     if (c.i === 2) say(c.in, c.side, c.side === 'banker' && !draws('player') ? `${NAMES.player} stands, card for ${name}` : `Card for ${name}`);
     seen.push(hand[c.side][c.i]);
     const total = handTotal(seen);
-    if (c.i === 0) { say(c.open, c.side, `${name} shows ${shown(seen[0])}`); continue; }
+    // Dealers call totals. Ram's first card only says whose hand is opened, and a natural is left to ring.
+    if (c.i === 0) { if (c.side === 'player') say(c.open, c.side, `${name} opens`); continue; }
     if (c.i === 1 && total >= 8) { say(c.open, c.side, `Natural ${WORDS[total]}`); continue; }
     let text = `${name} has ${WORDS[total]}`;
     // There is no time for a call of its own before the result, so standing is said in the same breath.

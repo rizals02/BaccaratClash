@@ -4,6 +4,13 @@ import { readConfig } from './config.js';
 import { createApp } from './app.js';
 
 const quit = (e) => { console.error(e); process.exit(1); };
+/** Exit code 0: the host must not start it again by itself. */
+const close = (why) => {
+  console.log(`${why}: bets go back and the table closes.`);
+  // The host kills the process soon anyway. Open bets then go back at the next start.
+  setTimeout(() => process.exit(1), 4000).unref();
+  app.stop().then(() => process.exit(0), quit);
+};
 let config, app;
 try { config = readConfig(); } catch (e) { quit(e.message); }
 
@@ -18,7 +25,7 @@ if (uid && process.getuid?.() === 0) try {
 
 try {
   // Bets on the table are refunded at the next start, so stopping here loses nothing.
-  app = createApp(config, { onFatal: () => setTimeout(() => process.exit(1), 100) });
+  app = createApp(config, { onFatal: () => setTimeout(() => process.exit(1), 100), onSpare: () => close('Another machine has the table and this one is not needed') });
 } catch (e) {
   quit(/database is locked/.test(e.message) ? `${config.database} is in use. Is the game already running?`
     : /unable to open|readonly|EACCES|EROFS/.test(e.message) ? `Can’t write to ${config.database}. Check that the folder belongs to the user who runs the server.`
@@ -29,9 +36,4 @@ const port = await app.listen().catch((e) => quit(e.code === 'EADDRINUSE' ? `Por
 console.log(`Baccarat Clash is running: http://localhost:${port}`);
 console.log(`Bots: ${config.bots ? `up to ${config.bots}` : 'none'}. Draws use ${config.entropy === 'solana' ? 'Solana blocks' : 'this server’s random numbers'}. Practice SOL only.`);
 if (config.volume === false) console.warn(`Note: ${path.dirname(config.database)} is not a volume, so balances start again whenever this machine stops or a new version is deployed. The README says how to keep them.`);
-for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => {
-  console.log(`${signal}: bets go back and the table closes.`);
-  // The host kills the process soon anyway. Open bets then go back at the next start.
-  setTimeout(() => process.exit(1), 4000).unref();
-  app.stop().then(() => process.exit(0), quit);
-});
+for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => close(signal));

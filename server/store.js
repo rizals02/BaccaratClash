@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { START, SOL } from '../web/core/table.js';
+import { BOARD, START, SOL } from '../web/core/table.js';
 import { scoreOf } from '../web/core/baccarat.js';
 
 /** Goes up whenever the tables change. */
@@ -48,7 +48,7 @@ export class Store {
       used: q('SELECT (page_count - freelist_count) * page_size AS bytes FROM pragma_page_count, pragma_freelist_count, pragma_page_size'),
       pruneSome: q('DELETE FROM rounds WHERE no IN (SELECT no FROM rounds WHERE no <= ? ORDER BY no LIMIT 20)'),
       feedBots: q(`UPDATE accounts SET balance = ${START} WHERE bot = 1 AND balance < ${6 * SOL}`),
-      lastRounds: q('SELECT record FROM rounds ORDER BY no DESC LIMIT 200'), lastNo: q('SELECT MAX(no) AS no FROM rounds'),
+      lastRounds: q(`SELECT record FROM rounds ORDER BY no DESC LIMIT ${BOARD}`), lastNo: q('SELECT MAX(no) AS no FROM rounds'),
       meta: q('SELECT value FROM meta WHERE key = ?'), setMeta: q('INSERT INTO meta VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value'),
       rename: q('UPDATE accounts SET name = ?, name_key = ? WHERE id = ?'), named: q('SELECT id FROM accounts WHERE name_key = ?'), refill: q('UPDATE accounts SET balance = ? WHERE id = ?'),
       best: q('SELECT id, name, profit, hands FROM accounts WHERE bot = 0 AND hands > 0 ORDER BY profit DESC LIMIT 8'),
@@ -105,7 +105,7 @@ export class Store {
 
   round(no) { const r = this.q.round.get(no); return r ? JSON.parse(r.record) : null; }
   resume() {
-    const history = this.q.lastRounds.all().map((r) => JSON.parse(r.record)).filter((r) => r.hand).slice(0, 120).reverse()
+    const history = this.q.lastRounds.all().map((r) => JSON.parse(r.record)).filter((r) => r.hand).reverse()
       .map((r) => scoreOf(r.no, r.hand));
     return { round: (this.q.lastNo.get().no ?? 0) + 1, pot: this.q.meta.get('pot')?.value ?? 0, history };
   }

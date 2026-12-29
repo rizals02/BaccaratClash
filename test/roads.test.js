@@ -147,18 +147,19 @@ test('calls: betting and the lock', () => {
 });
 
 test('calls: every kind of hand', () => {
-  assert.deepEqual(texts(deal(5, 'K', 2, 7)), ['Ram shows five', 'Ram has seven', 'Bull shows a king', 'Bull has seven, both stand']);
-  assert.deepEqual(texts(deal('A', 'Q', 5, 5, 3)), ['Ram shows an ace', 'Ram has six', 'Bull shows a queen', 'Bull has five', 'Ram stands, card for Bull', 'Bull has eight']);
-  assert.deepEqual(texts(deal('J', 3, 2, 4, 4)), ['Ram shows a jack', 'Ram has two', 'Bull shows three', 'Bull has seven', 'Card for Ram', 'Ram has six, Bull stands']);
-  assert.deepEqual(texts(deal(2, 10, 3, 4, 5, 9)), ['Ram shows two', 'Ram has five', 'Bull shows a ten', 'Bull has four', 'Card for Ram', 'Ram has zero', 'Card for Bull', 'Bull has three']);
-  assert.deepEqual(texts(deal(4, 3, 5, 'K')), ['Ram shows four', 'Natural nine', 'Bull shows three', 'Bull has three']);
-  assert.deepEqual(texts(deal(4, 3, 4, 6)), ['Ram shows four', 'Natural eight', 'Bull shows three', 'Natural nine']);
+  assert.deepEqual(texts(deal(5, 'K', 2, 7)), ['Ram opens', 'Ram has seven', 'Bull has seven, both stand']);
+  assert.deepEqual(texts(deal('A', 'Q', 5, 5, 3)), ['Ram opens', 'Ram has six', 'Bull has five', 'Ram stands, card for Bull', 'Bull has eight']);
+  assert.deepEqual(texts(deal('J', 3, 2, 4, 4)), ['Ram opens', 'Ram has two', 'Bull has seven', 'Card for Ram', 'Ram has six, Bull stands']);
+  assert.deepEqual(texts(deal(2, 10, 3, 4, 5, 9)), ['Ram opens', 'Ram has five', 'Bull has four', 'Card for Ram', 'Ram has zero', 'Card for Bull', 'Bull has three']);
+  assert.deepEqual(texts(deal(4, 3, 5, 'K')), ['Ram opens', 'Natural nine', 'Bull has three']);
+  assert.deepEqual(texts(deal(4, 3, 4, 6)), ['Ram opens', 'Natural eight', 'Natural nine']);
 });
 
 test('calls: nothing is said before its card is open, and all of it can be read', () => {
   for (let i = 0; i < 1500; i++) {
     const hand = drawHand({ round: i, seed: 'calls', entropy: 'e', betsHash: 'b' }), { cards, end } = dealTimes(hand), calls = dealCalls(hand, NAMES);
-    calls.forEach((c, j) => assert.ok((calls[j + 1]?.at ?? end) - c.at >= 650, `${c.text} shows for ${(calls[j + 1]?.at ?? end) - c.at} ms`));
+    // The last total is said again by the result, so it may be short.
+    calls.forEach((c, j) => assert.ok((calls[j + 1]?.at ?? end) - c.at >= (calls[j + 1] ? 650 : 450), `${c.text} shows for ${(calls[j + 1]?.at ?? end) - c.at} ms`));
     // Another third card in its place makes no difference until it is open.
     for (const c of cards.filter((c) => c.i === 2)) {
       const other = { ...hand, [c.side]: hand[c.side].with(2, { rank: (hand[c.side][2].rank + 1) % 13, suit: 1 }) };
@@ -168,7 +169,7 @@ test('calls: nothing is said before its card is open, and all of it can be read'
       const { text, who } = callFor(at('deal', { hand }), ms, NAMES), open = (side) => cards.filter((c) => c.side === side && c.open <= ms).map((c) => hand[side][c.i]);
       const total = /has (\w+)|^Natural (\w+)/.exec(text);
       if (total) { assert.ok(open(who).length >= 2); assert.equal(WORDS[handTotal(open(who))], total[1] ?? total[2]); }
-      if (/shows/.test(text)) assert.ok(open(who).length >= 1);
+      if (/opens/.test(text)) assert.ok(open(who).length >= 1);
       // Who draws and who stands follows from the first four cards, and for Bull from Ram's third as well.
       if (/Card for Ram|stands,|both stand/.test(text)) assert.ok(open('player').length >= 2 && open('banker').length >= 2);
       if (/, Bull stands|Card for Bull/.test(text)) assert.equal(open('player').length, 3);
@@ -179,7 +180,7 @@ test('calls: nothing is said before its card is open, and all of it can be read'
 
 test('calls: a table with its own clock is followed', () => {
   const hand = deal(5, 'K', 2, 7), times = { ...TIMES, squeeze: 4_000 }, first = dealTimes(hand, times).cards.find((c) => c.side === 'player' && c.i === 1);
-  assert.equal(callFor(at('deal', { hand, times }), first.open - 1, NAMES).text, 'Ram shows five');
+  assert.equal(callFor(at('deal', { hand, times }), first.open - 1, NAMES).text, 'Ram opens');
   assert.equal(callFor(at('deal', { hand, times }), first.open, NAMES).text, 'Ram has seven');
 });
 

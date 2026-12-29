@@ -1,5 +1,6 @@
 // The HTTP side: the page, a live stream of the table, and the few things a player can do.
 import http from 'node:http';
+import { readdirSync, readFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +23,13 @@ const TYPES = {
 export const SHOUTS = ['gm', 'lfg', 'Ding!', 'Chui!', 'So close', 'gg'];
 const GUESTS = ['Red Panda', 'Night Owl', 'Gecko', 'Hornbill', 'Mantis', 'Koi', 'Civet', 'Lynx', 'Heron', 'Otter'];
 
+/** Changes with any file of the page, so that a page left open over a deploy can tell that it is old. */
+export function buildOf(dir) {
+  const hash = createHash('sha256');
+  for (const f of readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name)).sort()) hash.update(`${path.relative(dir, f)}\0`).update(readFileSync(f)).update('\0');
+  return hash.digest('hex').slice(0, 10);
+}
+
 class Refused extends Error { constructor(status, message) { super(message); this.status = status; } }
 
 /** Allows `max` calls per `ms` for each key. */
@@ -36,7 +44,7 @@ class Limit {
   }
 }
 
-export function createApp(config, { times = TIMES, entropy, log = console, onFatal = () => {}, patience = 30_000, lookup, lookEvery = 5000 } = {}) {
+export function createApp(config, { times = TIMES, entropy, log = console, onFatal = () => {}, patience = 30_000, lookup, lookEvery = 5000, onSpare = () => {}, spareAfter = 90_000 } = {}) {
   const store = new Store(config.database, { keepHands: config.keepHands, maxMb: config.maxMb });
   store.tidy();
   const botIds = BOT_NAMES.slice(0, config.bots).map((name, i) => {
@@ -49,7 +57,7 @@ export function createApp(config, { times = TIMES, entropy, log = console, onFat
   /** Whose own numbers changed since the last push. */
   const touched = new Set();
   /** New at every start, so that pages can tell a restart from a late message. */
-  const run = randomBytes(6).toString('hex');
+  const run = randomBytes(6).toString('hex'), build = buildOf(WEB);
 
   const table = new Table({
     accounts: { get: (id) => store.get(id), move: (id, cents) => { store.placeBet(id, -cents); touched.add(id); } },
@@ -75,7 +83,7 @@ export function createApp(config, { times = TIMES, entropy, log = console, onFat
   const state = () => ({ ...table.view(), run, online: online(), best, times: table.times });
   const sendMe = (s) => send(s, 'me', JSON.stringify(meOf(s.account)));
   /** Everything, for someone who just came in, or whose line was too slow for the last changes. */
-  const sendAll = (s) => { s.stale = 0; send(s, 'table', JSON.stringify(state())); sendMe(s); };
+  const sendAll = (s) => { s.stale = 0; send(s, 'table', JSON.stringify({ ...state(), build })); sendMe(s); };
   /**
    * What changed since the last push. A full state is about 10 kB, and at a busy table there are
    * several pushes a second to everyone. `more` holds the bets that are new or grew in this hand.
@@ -147,6 +155,8 @@ export function createApp(config, { times = TIMES, entropy, log = console, onFat
     // Those who watch here connect again and get to the other machine. Someone who came back from
     // there because it did not answer may stay for half a minute.
     if (one.away) for (const s of streams) if (moved || performance.now() - s.since > 30_000) drop(s);
+    // Long after a deploy has seen this machine healthy, which takes about 25 seconds.
+    if (one.spareFor >= spareAfter) { clearInterval(looker); onSpare(); }
   }));
   const looker = one && setInterval(look, lookEvery);
   const tidier = setInterval(() => { try { store.tidy(); } catch (e) { log.error('Could not tidy up:', e); } }, 3_600_000);

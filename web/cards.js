@@ -136,8 +136,8 @@ const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 
 /** What the hand of the house does, for anyone who only watches: a look at the short edge, then the long one, and there it holds its breath. */
 function script(t) {
-  if (t < 0.35) return { edge: 'b', p: 0.265 * smooth(t / 0.16) * (1 - smooth((t - 0.23) / 0.12)), at: 0.62 };
-  const q = (t - 0.35) / 0.65, holds = smooth((q - 0.5) / 0.2);
+  if (t < 0.44) return { edge: 'b', p: 0.265 * smooth(t / 0.13) * (1 - smooth((t - 0.34) / 0.1)), at: 0.62 };
+  const q = (t - 0.44) / 0.56, holds = smooth((q - 0.5) / 0.2);
   return { edge: 'r', p: 0.41 * smooth(q / 0.55) + holds * (0.012 * q + 0.005 * Math.sin(q * 58)), at: 0.42 };
 }
 
