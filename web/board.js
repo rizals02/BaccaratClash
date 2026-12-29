@@ -105,7 +105,8 @@ export class Board {
       ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
       ctx.beginPath(); ctx.arc(0, 0, size, 0, 7); ctx.fillStyle = `hsl(${hueOf(p.id)} 80% 62%)`; ctx.fill();
       ctx.lineWidth = p.mine ? 4 : 2.5; ctx.strokeStyle = p.mine ? '#ffcf5c' : '#fff'; ctx.stroke();
-      if (this.head.complete && this.head.naturalWidth) ctx.drawImage(this.head, -size * 0.8, -size * 0.58, size * 1.6, size * 1.37);
+      const pic = this.head[p.side], w = size * (p.side === 'player' ? 1.6 : 1.8);
+      if (pic.complete && pic.naturalWidth) ctx.drawImage(pic, -w / 2, -size * (p.side === 'player' ? 0.58 : 0.64), w, w * pic.naturalHeight / pic.naturalWidth);
       ctx.restore();
       if (age < 1.5) {
         ctx.globalAlpha = clamp(3 - age * 2, 0, 1); ctx.font = `800 ${this.w < 640 ? 14 : 17}px Figtree, sans-serif`; ctx.textAlign = 'center';

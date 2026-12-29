@@ -52,7 +52,7 @@ export class Table {
   /** Adds to a bet. One side per round, and a bet cannot be taken back. */
   bet(id, side, amount) {
     if (this.phase !== 'bet' || this.now() >= this.endsAt) throw new RuleError('Betting is closed. Wait for the next hand.');
-    if (side !== 'player' && side !== 'banker') throw new RuleError('Pick Player or Boss.');
+    if (side !== 'player' && side !== 'banker') throw new RuleError('Pick Ram or Bull.');
     if (!Number.isSafeInteger(amount) || amount < MIN_BET) throw new RuleError('The smallest bet is 0.1 SOL.');
     const account = this.accounts.get(id);
     if (!account) throw new RuleError('Sit down at the table first.');

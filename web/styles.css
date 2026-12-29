@@ -28,7 +28,7 @@ img { display: block; max-width: 100%; height: auto; }
 /* --- menu --------------------------------------------------------------------------- */
 .rail { border-radius: 26px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0; }
 .logo { width: 52px; height: 52px; margin-bottom: 10px; border-radius: 17px; background: linear-gradient(135deg, var(--blue) 50%, var(--red) 50%); display: grid; place-items: center; }
-.logo img { width: 42px; }
+.logo { position: relative; } .logo img { position: absolute; width: 33px; left: 0; top: 4px; } .logo img + img { left: auto; right: -1px; top: auto; bottom: 5px; width: 35px; }
 .rail button { position: relative; width: 52px; height: 48px; border-radius: 16px; display: grid; place-items: center; color: var(--soft); }
 .rail button:hover { background: var(--deep); color: var(--ink); }
 .rail svg { width: 25px; height: 25px; }
@@ -49,7 +49,7 @@ button.pill:hover { background: var(--deep); }
 .online i { width: 9px; height: 9px; border-radius: 50%; background: var(--tie); box-shadow: 0 0 0 4px #20c98533; }
 .pot img { width: 29px; }
 .seat { margin-left: auto; } .seat b { font-size: 20px; } .seat small { font-size: 14px; color: var(--soft); }
-.av { flex: none; width: 32px; height: 32px; border-radius: 50%; overflow: hidden; background: hsl(var(--h, 210) 80% 62%) url(art/plain-idle.webp) center 60%/80% no-repeat; }
+.av { flex: none; width: 32px; height: 32px; border-radius: 50%; overflow: hidden; background: hsl(var(--h, 210) 80% 62%) url(art/plain-ram.webp) center 60%/80% no-repeat; } .av.bull { background-image: url(art/plain-bull.webp); background-size: 90%; }
 
 .hand { --card: clamp(56px, min(10.200cqw, 14.500cqh), 118px); position: absolute; right: 16px; width: calc(44% - 34px); display: grid; gap: 12px; justify-items: start; }
 .hand.player { top: 78px; } .hand.banker { bottom: 16px; }

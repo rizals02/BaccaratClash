@@ -34,7 +34,7 @@ export function drawRoads(el, history) {
   for (let i = 1; i < beadCols + cols; i++) grid += `M${i * S} 0V${H}`;
   for (let i = 1; i < 6; i++) grid += `M0 ${i * S}H${W}`;
   const at = (n) => n * S + S / 2;
-  const bead = beads.map((h, i) => `<circle cx="${at(Math.floor(i / 6))}" cy="${at(i % 6)}" r="11.500" fill="${COLOR[h.winner]}"/><text x="${at(Math.floor(i / 6))}" y="${at(i % 6) + 5}">${h.winner[0].toUpperCase()}</text>`).join('');
+  const bead = beads.map((h, i) => `<circle cx="${at(Math.floor(i / 6))}" cy="${at(i % 6)}" r="11.500" fill="${COLOR[h.winner]}"/><text x="${at(Math.floor(i / 6))}" y="${at(i % 6) + 5}">${{ player: 'R', banker: 'B', tie: 'T' }[h.winner]}</text>`).join('');
   const ring = road.map((c) => {
     const cx = at(c.x + beadCols), cy = at(c.y);
     return `<circle cx="${cx}" cy="${cy}" r="9.500" fill="none" stroke="${COLOR[c.winner]}" stroke-width="4"/>` + (c.ties ? `<path d="M${cx - 9} ${cy + 9}L${cx + 9} ${cy - 9}" stroke="${COLOR.tie}" stroke-width="4"/>` : '');

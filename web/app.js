@@ -14,7 +14,7 @@ const source = practice ? practiceTable() : liveTable();
 /** Lamports as SOL, four decimals at most and never rounded up. */
 const sol = (n) => (Math.floor(n / (SOL / 10_000)) / 10_000).toLocaleString('en-US', { maximumFractionDigits: 4 });
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
-const SIDES = { player: 'P', banker: 'B' }, NAMES = { player: 'Player', banker: 'Boss' };
+const SIDES = { player: 'P', banker: 'B' }, NAMES = { player: 'Ram', banker: 'Bull' };
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* fine */ } } };
 
 let t = null, me = null, skew = Infinity, lost = false, halted = '', flash = null, shown = '', roads = '';
@@ -34,9 +34,10 @@ $('chips').append(...SIZES.map((n) => {
   i.addEventListener('change', () => { size = n; store.set('clash.size', n); dock(); });
   l.append(i, el('span', '', n)); return l;
 }));
-const avatar = (id) => { const n = el('span', 'av'); n.style.setProperty('--h', hueOf(id)); return n; };
-const headImg = new Image(); headImg.src = 'art/plain-idle.webp';
-const board = new Board($('board'), headImg);
+/** A player's picture: always their own colour, and the animal they are betting on. */
+const avatar = (id, side) => { const n = el('span', `av${side === 'banker' ? ' bull' : ''}`); n.style.setProperty('--h', hueOf(id)); return n; };
+const head = (name) => Object.assign(new Image(), { src: `art/plain-${name}.webp` });
+const board = new Board($('board'), { player: head('ram'), banker: head('bull') });
 const paint = () => { if (t && !document.hidden) board.draw(clock()); requestAnimationFrame(paint); };
 $('shouts').append(...SHOUTS.map((s, i) => { const b = el('button', '', s); b.type = 'button'; b.onclick = () => act('shout', { shout: i }); return b; }));
 $('modeNote').textContent = practice
@@ -141,7 +142,7 @@ function people(list) {
     const li = el('li'), n = el('span', 'n', b.name);
     if (b.bot) n.append(' ', el('small', '', 'bot'));
     if (b.id === me?.id) n.append(' ', el('small', '', 'you'));
-    li.append(avatar(b.id), n, el('span', b.side, NAMES[b.side]), el('span', 'sum', sol(b.amount)));
+    li.append(avatar(b.id, b.side), n, el('span', b.side, NAMES[b.side]), el('span', 'sum', sol(b.amount)));
     return li;
   });
 }
@@ -160,11 +161,11 @@ function showResult() {
   if (over !== box.hidden) { if (over && myBet()) put($('winMine'), verdict(myBet()).text); return; }
   box.hidden = !over;
   const winner = over ? t.outcome.winner : null, lead = t.phase === 'bet' || over ? null : 'mad';
-  mood($('ramP'), `blue-${winner === 'player' ? 'win' : winner === 'banker' ? 'lose' : lead ?? 'idle'}`);
-  mood($('ramB'), `red-${winner === 'banker' ? 'win' : winner === 'player' ? 'lose' : lead ?? 'idle'}`);
+  mood($('ramP'), `ram-${winner === 'player' ? 'win' : winner === 'banker' ? 'lose' : lead ?? 'idle'}`);
+  mood($('ramB'), `bull-${winner === 'banker' ? 'win' : winner === 'player' ? 'lose' : lead ?? 'idle'}`);
   if (!over) return;
   box.className = `result ${winner ?? 'none'}`;
-  mood($('winRam'), winner === 'banker' ? 'red-win' : winner === 'player' ? 'blue-win' : 'coin');
+  mood($('winRam'), winner === 'banker' ? 'bull-win' : winner === 'player' ? 'ram-win' : 'coin');
   $('winText').textContent = resultText();
   $('winMine').textContent = myBet() ? verdict(myBet()).text : '';
 }
@@ -222,7 +223,7 @@ function road() {
   $('beads').replaceChildren(...t.history.slice(innerWidth < 640 ? -9 : -12).map((h) => el('i', h.winner)));
   const n = { player: 0, banker: 0, tie: 0 };
   for (const h of t.history) n[h.winner]++;
-  $('tally').textContent = t.history.length ? `Last ${t.history.length}: Player ${n.player}, Boss ${n.banker}, Tie ${n.tie}` : 'The first hand is on its way';
+  $('tally').textContent = t.history.length ? `Last ${t.history.length}: Ram ${n.player}, Bull ${n.banker}, Tie ${n.tie}` : 'The first hand is on its way';
   $('sheet').setAttribute('aria-label', $('tally').textContent);
 }
 
@@ -258,7 +259,7 @@ function onMe(next) {
 function onShout({ id, name, bot, side, text }) {
   const li = el('li'), p = el('span');
   p.append(el('b', side ?? '', name), bot ? el('small', '', ' bot') : '', ' ', text);
-  li.append(avatar(id), p);
+  li.append(avatar(id, side), p);
   say(li);
 }
 
@@ -314,7 +315,7 @@ $('sound').onclick = () => sound($('sound').getAttribute('aria-pressed') !== 'tr
 function mix() {
   const p = Number($('mix').value), pools = { player: p * SOL, banker: (100 - p) * SOL };
   $('mixP').style.flexGrow = p; $('mixB').style.flexGrow = 100 - p;
-  $('mixOut').textContent = `1 SOL on Player brings back ${multiplier(pools, 'player').toFixed(2)}. 1 SOL on Boss brings back ${multiplier(pools, 'banker').toFixed(2)}.`;
+  $('mixOut').textContent = `1 SOL on Ram brings back ${multiplier(pools, 'player').toFixed(2)}. 1 SOL on Bull brings back ${multiplier(pools, 'banker').toFixed(2)}.`;
 }
 $('mix').oninput = mix; mix();
 
