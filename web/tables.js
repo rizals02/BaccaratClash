@@ -3,7 +3,7 @@ import { REFILL_BELOW, RuleError, SOL, START, Table } from './core/table.js';
 import { BOT_NAMES, Bots } from './core/bots.js';
 import { cleanName, NAME_RULE } from './core/names.js';
 
-export const SHOUTS = ['Charge!', 'Hold the line', 'So close', 'Good hand', 'Ouch', 'Again'];
+export const SHOUTS = ['gm', 'lfg', 'Charge!', 'So close', 'Ouch', 'gg'];
 
 /** The real thing: everyone at the same address plays at the same table. */
 export function liveTable() {
@@ -112,7 +112,7 @@ export function practiceTable() {
       const bots = new Bots(table, BOT_NAMES.map((_, i) => `bot${i}`));
       setInterval(() => {
         bots.tick(); table.tick();
-        if (Math.random() < 0.004 && table.bets.size) {
+        if (Math.random() < 0.012 && table.bets.size) {
           const them = [...table.bets.values()].filter((b) => b.bot), b = them[Math.floor(Math.random() * them.length)];
           if (b) on.shout({ id: b.id, bot: true, name: b.name, side: b.side, text: SHOUTS[Math.floor(Math.random() * SHOUTS.length)] });
         }

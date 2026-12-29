@@ -128,6 +128,7 @@ or build it, and crypto doesn't obviously change that. Talk to a lawyer first.
 ```
 web/core/   the game: cards, payouts, rounds, bots (the same code runs in the server and the browser)
 web/        the page: plain HTML, CSS and JavaScript, no build step
+web/art/    the 3D rams and the coin, made for this game
 server/     HTTP, live updates, SQLite, wallet sign-in, random numbers
 test/       tests
 ```

@@ -12,8 +12,8 @@ import { Challenges, walletKey } from './wallet.js';
 import { localEntropy, solanaEntropy } from './entropy.js';
 
 const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8' };
-export const SHOUTS = ['Charge!', 'Hold the line', 'So close', 'Good hand', 'Ouch', 'Again'];
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.txt': 'text/plain; charset=utf-8' };
+export const SHOUTS = ['gm', 'lfg', 'Charge!', 'So close', 'Ouch', 'gg'];
 const GUESTS = ['Red Panda', 'Night Owl', 'Gecko', 'Hornbill', 'Mantis', 'Koi', 'Civet', 'Lynx', 'Heron', 'Otter'];
 
 class Refused extends Error { constructor(status, message) { super(message); this.status = status; } }
